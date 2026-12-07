@@ -66,10 +66,10 @@ export function SettingsView({ settings, deferredInstallPrompt, isStandalonePwa,
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold tracking-[-0.03em] text-[#F1F1F4]">{t.settings.pageTitle}</h1>
+      <h1 className="text-xl font-semibold tracking-[-0.03em] text-primary">{t.settings.pageTitle}</h1>
 
-      <section className="rounded-lg border border-[#2C2C3A] bg-[#1B1B25] p-4 space-y-2.5">
-        <h2 className="text-base font-semibold text-[#F1F1F4]">{t.settings.languageTitle}</h2>
+      <section className="rounded-lg border border-subtle bg-card p-4 space-y-2.5">
+        <h2 className="text-base font-semibold text-primary">{t.settings.languageTitle}</h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {SUPPORTED_LOCALES.map((opt) => {
             const active = locale === opt.code;
@@ -80,23 +80,23 @@ export function SettingsView({ settings, deferredInstallPrompt, isStandalonePwa,
                 aria-pressed={active}
                 onClick={() => setLocale(opt.code)}
                 className={`flex min-h-11 items-center justify-between rounded-md border px-3 text-sm font-medium transition-colors duration-100 ${
-                  active ? "border-[#8A94F0] bg-[#5E6AD2]/20 text-[#F1F1F4]" : "border-[#626675] bg-[#101014] text-[#9CA1AB] hover:text-[#F1F1F4]"
+                  active ? "border-accent bg-brand/20 text-primary" : "border-control bg-canvas text-secondary hover:text-primary"
                 }`}
               >
                 <span className="truncate">{opt.nativeName}</span>
-                {active && <CheckIcon className="h-3.5 w-3.5 shrink-0 text-[#3DD68C]" />}
+                {active && <CheckIcon className="h-3.5 w-3.5 shrink-0 text-success" />}
               </button>
             );
           })}
         </div>
       </section>
 
-      <section className="rounded-lg border border-[#2C2C3A] bg-[#1B1B25] p-4 space-y-3">
-        <h2 className="text-base font-semibold text-[#F1F1F4]">{t.settings.scheduleTitle}</h2>
+      <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
+        <h2 className="text-base font-semibold text-primary">{t.settings.scheduleTitle}</h2>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor={`${baseId}-start`} className="block text-xs font-medium text-[#9CA1AB]">
+            <label htmlFor={`${baseId}-start`} className="block text-xs font-medium text-secondary">
               {t.settings.startLabel}
             </label>
             <input
@@ -104,12 +104,12 @@ export function SettingsView({ settings, deferredInstallPrompt, isStandalonePwa,
               type="time"
               value={settings.bedtimeStart}
               onChange={(e) => onUpdateSettings({ bedtimeStart: e.target.value })}
-              className="mt-1 h-11 w-full rounded-md border border-[#626675] bg-[#101014] px-3 py-2 font-mono text-sm text-[#F1F1F4]"
+              className="mt-1 h-11 w-full rounded-md border border-control bg-canvas px-3 py-2 font-mono text-sm text-primary"
             />
           </div>
 
           <div>
-            <label htmlFor={`${baseId}-end`} className="block text-xs font-medium text-[#9CA1AB]">
+            <label htmlFor={`${baseId}-end`} className="block text-xs font-medium text-secondary">
               {t.settings.endLabel}
             </label>
             <input
@@ -117,20 +117,20 @@ export function SettingsView({ settings, deferredInstallPrompt, isStandalonePwa,
               type="time"
               value={settings.bedtimeEnd}
               onChange={(e) => onUpdateSettings({ bedtimeEnd: e.target.value })}
-              className="mt-1 h-11 w-full rounded-md border border-[#626675] bg-[#101014] px-3 py-2 font-mono text-sm text-[#F1F1F4]"
+              className="mt-1 h-11 w-full rounded-md border border-control bg-canvas px-3 py-2 font-mono text-sm text-primary"
             />
           </div>
         </div>
 
         <div>
-          <label htmlFor={`${baseId}-duration`} className="block text-xs font-medium text-[#9CA1AB]">
+          <label htmlFor={`${baseId}-duration`} className="block text-xs font-medium text-secondary">
             {t.settings.unlockDurationLabel}
           </label>
           <select
             id={`${baseId}-duration`}
             value={settings.unlockGrantMinutes}
             onChange={(e) => onUpdateSettings({ unlockGrantMinutes: Number(e.target.value) })}
-            className="mt-1 h-11 w-full rounded-md border border-[#626675] bg-[#101014] px-3 py-2 font-mono text-sm text-[#F1F1F4]"
+            className="mt-1 h-11 w-full rounded-md border border-control bg-canvas px-3 py-2 font-mono text-sm text-primary"
           >
             {[5, 10, 15, 20].map((m) => (
               <option key={m} value={m}>
@@ -140,20 +140,20 @@ export function SettingsView({ settings, deferredInstallPrompt, isStandalonePwa,
           </select>
         </div>
 
-        <label htmlFor={`${baseId}-automusic`} className="flex min-h-11 items-center justify-between gap-3 rounded-md border border-[#626675] bg-[#101014] px-3 py-2">
-          <span className="text-sm text-[#F1F1F4]">{t.settings.autoMusicLabel}</span>
+        <label htmlFor={`${baseId}-automusic`} className="flex min-h-11 items-center justify-between gap-3 rounded-md border border-control bg-canvas px-3 py-2">
+          <span className="text-sm text-primary">{t.settings.autoMusicLabel}</span>
           <input
             id={`${baseId}-automusic`}
             type="checkbox"
             checked={settings.autoStartMusicOnLock}
             onChange={(e) => onUpdateSettings({ autoStartMusicOnLock: e.target.checked })}
-            className="h-4.5 w-4.5 accent-[#5E6AD2]"
+            className="h-4.5 w-4.5 accent-brand"
           />
         </label>
       </section>
 
-      <section className="rounded-lg border border-[#2C2C3A] bg-[#1B1B25] p-4 space-y-2.5">
-        <h2 className="text-base font-semibold text-[#F1F1F4]">{t.settings.appsTitle}</h2>
+      <section className="rounded-lg border border-subtle bg-card p-4 space-y-2.5">
+        <h2 className="text-base font-semibold text-primary">{t.settings.appsTitle}</h2>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {ALL_SOCIAL_APPS.map((appId) => {
             const selected = settings.lockedApps.includes(appId);
@@ -164,55 +164,51 @@ export function SettingsView({ settings, deferredInstallPrompt, isStandalonePwa,
                 aria-pressed={selected}
                 onClick={() => toggleLockedApp(appId)}
                 className={`flex min-h-11 items-center justify-between rounded-md border px-3 text-sm font-medium transition-colors duration-100 ${
-                  selected ? "border-[#8A94F0] bg-[#5E6AD2]/20 text-[#F1F1F4]" : "border-[#626675] bg-[#101014] text-[#9CA1AB]"
+                  selected ? "border-accent bg-brand/20 text-primary" : "border-control bg-canvas text-secondary"
                 }`}
               >
                 <span className="flex items-center gap-2">
                   <SocialAppGlyph appId={appId} className="h-4 w-4" />
                   <span>{SOCIAL_APP_NAMES[appId]}</span>
                 </span>
-                {selected && <CheckIcon className="h-3.5 w-3.5 text-[#3DD68C]" />}
+                {selected && <CheckIcon className="h-3.5 w-3.5 text-success" />}
               </button>
             );
           })}
         </div>
       </section>
 
-      <section className="rounded-lg border border-[#2C2C3A] bg-[#1B1B25] p-4 space-y-3">
-        <h2 className="text-base font-semibold text-[#F1F1F4]">{t.settings.pwaTitle}</h2>
+      <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
+        <h2 className="text-base font-semibold text-primary">{t.settings.pwaTitle}</h2>
 
         {isStandalonePwa ? (
-          <p className="rounded-md border border-[#3DD68C] bg-[#3DD68C]/10 px-3 py-2.5 text-xs font-medium text-[#3DD68C]">{t.settings.installedBadge}</p>
+          <p className="rounded-md border border-success bg-success/10 px-3 py-2.5 text-xs font-medium text-success">{t.settings.installedBadge}</p>
         ) : deferredInstallPrompt ? (
           <button
             type="button"
             onClick={onInstallPwa}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-[#5E6AD2] px-4 text-sm font-medium text-white hover:bg-[#4E5BBF]"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
           >
             <DownloadIcon className="h-4 w-4" />
             <span>{t.settings.installBtn}</span>
           </button>
         ) : (
-          <p className="rounded-md border border-[#2C2C3A] bg-[#101014] px-3 py-2.5 text-xs text-[#9CA1AB]">{t.settings.installHint}</p>
+          <p className="rounded-md border border-subtle bg-canvas px-3 py-2.5 text-xs text-secondary">{t.settings.installHint}</p>
         )}
 
         <button
           type="button"
           onClick={() => void handleEnableNotifications()}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-[#626675] bg-[#101014] px-4 text-sm font-medium text-[#F1F1F4] hover:border-[#F1F1F4]"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-control bg-canvas px-4 text-sm font-medium text-primary hover:border-primary"
         >
-          <BellIcon className="h-4 w-4 text-[#8A94F0]" />
+          <BellIcon className="h-4 w-4 text-accent" />
           <span>{notifPerm === "granted" ? t.settings.notifAllowed : notifPerm === "denied" ? t.settings.notifBlocked : t.settings.enableNotifBtn}</span>
         </button>
 
-        <p className="font-mono text-xs text-[#3DD68C]">{serverKeysCount > 0 ? format(t.settings.aiReadyLabel, { count: serverKeysCount }) : t.settings.aiLocalLabel}</p>
+        <p className="font-mono text-xs text-success">{serverKeysCount > 0 ? format(t.settings.aiReadyLabel, { count: serverKeysCount }) : t.settings.aiLocalLabel}</p>
 
-        <div className="border-t border-[#2C2C3A] pt-3">
-          <button
-            type="button"
-            onClick={handleConfirmReset}
-            className="min-h-11 w-full rounded-md border border-[#FF6E6E] bg-[#FF6E6E]/10 px-4 text-xs font-medium text-[#FF6E6E] hover:bg-[#FF6E6E]/20"
-          >
+        <div className="border-t border-subtle pt-3">
+          <button type="button" onClick={handleConfirmReset} className="min-h-11 w-full rounded-md border border-danger bg-danger/10 px-4 text-xs font-medium text-danger hover:bg-danger/20">
             {t.settings.resetBtn}
           </button>
         </div>

@@ -4,11 +4,11 @@ const APP_CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: https:",
   "media-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "connect-src 'self'",
-  "frame-src https://open.spotify.com https://www.youtube.com https://embed.music.apple.com https://w.soundcloud.com",
+  "frame-src https://open.spotify.com https://www.youtube.com https://www.youtube-nocookie.com https://music.youtube.com https://embed.music.apple.com https://music.apple.com https://w.soundcloud.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -18,6 +18,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  allowedDevOrigins: ["2977-85-155-79-10.ngrok-free.app", "*.ngrok-free.app", "*.ngrok.app"],
   turbopack: {
     rules: {
       "*.css": {
@@ -45,8 +46,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Permissions-Policy",
-            value:
-              "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
+            value: "camera=(self), microphone=(self), autoplay=*, encrypted-media=*, geolocation=(), payment=(), usb=()",
           },
           {
             key: "Content-Security-Policy",

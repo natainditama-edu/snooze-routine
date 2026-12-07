@@ -67,6 +67,7 @@ export const esDictionary: TranslationDictionary = {
     playBtn: "Reproducir ({mins}m)",
     stopBtn: "Detener ({time})",
     deleteAria: "Eliminar música",
+    openExternalLink: "Abrir en {platform}",
     kindTrack: "Canción",
     kindPlaylist: "Lista",
     platforms: {

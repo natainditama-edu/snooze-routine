@@ -32,11 +32,11 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
   };
 
   return (
-    <section className="rounded-lg border border-[#2C2C3A] bg-[#1B1B25] p-4 space-y-3">
+    <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold tracking-[-0.02em] text-[#F1F1F4]">{t.brainDump.title}</h2>
+        <h2 className="text-base font-semibold tracking-[-0.02em] text-primary">{t.brainDump.title}</h2>
         {doneCount > 0 && (
-          <button type="button" onClick={onClearCompleted} className="min-h-11 rounded-md px-2.5 text-xs font-medium text-[#9CA1AB] hover:bg-[#1F1F2E] hover:text-[#F1F1F4]">
+          <button type="button" onClick={onClearCompleted} className="min-h-11 rounded-md px-2.5 text-xs font-medium text-secondary hover:bg-elevated hover:text-primary">
             {t.brainDump.clearDoneBtn}
           </button>
         )}
@@ -44,7 +44,7 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
 
       <form onSubmit={handleSubmit} className="space-y-2.5">
         <div>
-          <label htmlFor={`${baseId}-note`} className="block text-xs font-medium text-[#9CA1AB]">
+          <label htmlFor={`${baseId}-note`} className="block text-xs font-medium text-secondary">
             {t.brainDump.inputLabel}
           </label>
           <input
@@ -54,20 +54,20 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={t.brainDump.inputPlaceholder}
-            className="mt-1 min-h-11 w-full rounded-md border border-[#626675] bg-[#101014] px-3 text-sm text-[#F1F1F4] placeholder-[#9CA1AB]"
+            className="mt-1 min-h-11 w-full rounded-md border border-control bg-canvas px-3 text-sm text-primary placeholder-secondary"
           />
         </div>
 
         <div className="flex items-end gap-2">
           <div className="flex-1">
-            <label htmlFor={`${baseId}-cat`} className="block text-xs font-medium text-[#9CA1AB]">
+            <label htmlFor={`${baseId}-cat`} className="block text-xs font-medium text-secondary">
               {t.brainDump.categoryLabel}
             </label>
             <select
               id={`${baseId}-cat`}
               value={category}
               onChange={(e) => setCategory(e.target.value as BrainDumpCategory)}
-              className="mt-1 h-11 w-full rounded-md border border-[#626675] bg-[#101014] px-3 py-2 text-sm text-[#F1F1F4]"
+              className="mt-1 h-11 w-full rounded-md border border-control bg-canvas px-3 py-2 text-sm text-primary"
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
@@ -79,7 +79,7 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
 
           <button
             type="submit"
-            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md bg-[#5E6AD2] px-4 text-sm font-medium text-white transition-colors duration-100 hover:bg-[#4E5BBF] active:bg-[#4550AD]"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md bg-brand px-4 text-sm font-medium text-on-brand transition-colors duration-100 hover:bg-brand-hover active:bg-brand-active"
           >
             <PlusIcon className="h-4 w-4" />
             <span>{t.brainDump.addBtn}</span>
@@ -87,13 +87,13 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
         </div>
       </form>
 
-      <div className="rounded-lg border border-[#2C2C3A] bg-[#101014] overflow-hidden">
+      <div className="rounded-lg border border-subtle bg-canvas overflow-hidden">
         {items.length === 0 ? (
-          <p className="px-3 py-4 text-xs leading-relaxed text-[#9CA1AB]">{t.brainDump.emptyState}</p>
+          <p className="px-3 py-4 text-xs leading-relaxed text-secondary">{t.brainDump.emptyState}</p>
         ) : (
-          <ul className="divide-y divide-[#2C2C3A]">
+          <ul className="divide-y divide-subtle">
             {items.map((item) => (
-              <li key={item.id} className="flex min-h-11 items-center gap-1 pr-1 transition-colors duration-100 hover:bg-[#1F1F2E]">
+              <li key={item.id} className="flex min-h-11 items-center gap-1 pr-1 transition-colors duration-100 hover:bg-elevated">
                 <button
                   type="button"
                   aria-label={`${t.brainDump.toggleAria}: ${item.text}`}
@@ -101,22 +101,20 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
                   onClick={() => onToggleItem(item.id)}
                   className="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
                 >
-                  <span
-                    className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border ${item.done ? "border-[#3DD68C] bg-[#3DD68C] text-[#101014]" : "border-[#626675] bg-transparent"}`}
-                  >
+                  <span className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border ${item.done ? "border-success bg-success text-inverse" : "border-control bg-transparent"}`}>
                     {item.done && <CheckIcon className="h-3 w-3" />}
                   </span>
                 </button>
 
-                <span className="shrink-0 font-mono text-xs text-[#9CA1AB]">{item.code}</span>
-                <span className={`min-w-0 flex-1 px-2 py-2 text-sm leading-snug ${item.done ? "text-[#9CA1AB] line-through" : "font-medium text-[#F1F1F4]"}`}>{item.text}</span>
-                <span className="shrink-0 rounded-sm bg-[#252536] px-2 py-0.5 text-xs text-[#9CA1AB]">{t.brainDump.categories[item.category]}</span>
+                <span className="shrink-0 font-mono text-xs text-secondary">{item.code}</span>
+                <span className={`min-w-0 flex-1 px-2 py-2 text-sm leading-snug ${item.done ? "text-secondary line-through" : "font-medium text-primary"}`}>{item.text}</span>
+                <span className="shrink-0 rounded-sm bg-chip px-2 py-0.5 text-xs text-secondary">{t.brainDump.categories[item.category]}</span>
 
                 <button
                   type="button"
                   aria-label={`${t.brainDump.deleteAria}: ${item.text}`}
                   onClick={() => onDeleteItem(item.id)}
-                  className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-[#9CA1AB] hover:bg-[#FF6E6E]/15 hover:text-[#FF6E6E]"
+                  className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-danger/15 hover:text-danger"
                 >
                   <TrashIcon className="h-4 w-4" />
                 </button>

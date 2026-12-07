@@ -67,6 +67,7 @@ export const idDictionary: TranslationDictionary = {
     playBtn: "Putar Musik ({mins}m)",
     stopBtn: "Hentikan ({time})",
     deleteAria: "Hapus musik",
+    openExternalLink: "Buka di {platform}",
     kindTrack: "Lagu",
     kindPlaylist: "Playlist",
     platforms: {

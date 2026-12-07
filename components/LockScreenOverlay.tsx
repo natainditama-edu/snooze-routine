@@ -68,31 +68,31 @@ export function LockScreenOverlay({
   const requiredChallenges = getRequiredChallengeCount(bolosCount);
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="sleep-lock-heading" className="fixed inset-0 z-40 overflow-y-auto bg-[#101014] text-[#F1F1F4]">
+    <div role="dialog" aria-modal="true" aria-labelledby="sleep-lock-heading" className="fixed inset-0 z-40 overflow-y-auto bg-canvas text-primary">
       <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-between px-4 py-6">
         <div className="space-y-4">
-          <div className="rounded-xl border border-[#2C2C3A] bg-[#1B1B25] p-4 space-y-2">
+          <div className="rounded-xl border border-subtle bg-card p-4 space-y-2">
             <div className="flex items-baseline justify-between gap-2">
-              <p className="font-mono text-3xl font-semibold tracking-[-0.03em] text-[#F1F1F4]">{clockHHMM}</p>
-              <span className="font-mono text-xs text-[#9CA1AB]">
+              <p className="font-mono text-3xl font-semibold tracking-[-0.03em] text-primary">{clockHHMM}</p>
+              <span className="font-mono text-xs text-secondary">
                 {bedtimeStart} - {bedtimeEnd}
               </span>
             </div>
 
-            <h1 id="sleep-lock-heading" className="text-lg font-semibold tracking-[-0.02em] text-[#F1F1F4]">
+            <h1 id="sleep-lock-heading" className="text-lg font-semibold tracking-[-0.02em] text-primary">
               {t.lockOverlay.title}
             </h1>
-            <p className="text-xs leading-relaxed text-[#9CA1AB]">{t.lockOverlay.guardNote}</p>
+            <p className="text-xs leading-relaxed text-secondary">{t.lockOverlay.guardNote}</p>
 
             {hadEscapeWarning && (
-              <div role="alert" className="flex items-start gap-2 rounded-md border border-[#F0C000] bg-[#F0C000]/10 px-3 py-2 text-xs text-[#F0C000]">
+              <div role="alert" className="flex items-start gap-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-xs text-warning">
                 <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{t.lockOverlay.escapeWarning}</span>
               </div>
             )}
           </div>
 
-          <div role="tablist" className="grid grid-cols-3 gap-2 rounded-lg border border-[#2C2C3A] bg-[#1B1B25] p-1.5">
+          <div role="tablist" className="grid grid-cols-3 gap-2 rounded-lg border border-subtle bg-card p-1.5">
             {(
               [
                 { id: "music", label: t.lockOverlay.tabMusic },
@@ -109,7 +109,7 @@ export function LockScreenOverlay({
                   aria-selected={active}
                   onClick={() => setInnerTab(tab.id)}
                   className={`min-h-11 rounded-md text-xs font-medium transition-colors duration-100 ${
-                    active ? "border border-[#8A94F0] bg-[#5E6AD2]/20 text-[#F1F1F4]" : "border border-transparent text-[#9CA1AB] hover:text-[#F1F1F4]"
+                    active ? "border border-accent bg-brand/20 text-primary" : "border border-transparent text-secondary hover:text-primary"
                   }`}
                 >
                   {tab.label}
@@ -140,21 +140,21 @@ export function LockScreenOverlay({
           )}
 
           {innerTab === "apps" && (
-            <section className="rounded-lg border border-[#2C2C3A] bg-[#1B1B25] p-4 space-y-3">
-              <h2 className="text-base font-semibold text-[#F1F1F4]">{t.sleepView.appsTitle}</h2>
+            <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
+              <h2 className="text-base font-semibold text-primary">{t.sleepView.appsTitle}</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {lockedApps.map((appId) => (
                   <button
                     key={appId}
                     type="button"
                     onClick={() => onRequestEmergencyUnlock(appId)}
-                    className="flex min-h-11 items-center justify-between rounded-lg border border-[#6A6E7F] bg-[#101014] px-3 py-2 text-left transition-colors duration-100 hover:border-[#FF6E6E] active:bg-[#1F1F2E]"
+                    className="flex min-h-11 items-center justify-between rounded-lg border border-control-card bg-canvas px-3 py-2 text-left transition-colors duration-100 hover:border-danger active:bg-elevated"
                   >
-                    <span className="flex items-center gap-2 text-sm font-medium text-[#F1F1F4]">
-                      <SocialAppGlyph appId={appId} className="h-4 w-4 text-[#8A94F0]" />
+                    <span className="flex items-center gap-2 text-sm font-medium text-primary">
+                      <SocialAppGlyph appId={appId} className="h-4 w-4 text-accent" />
                       <span>{SOCIAL_APP_NAMES[appId]}</span>
                     </span>
-                    <LockIcon className="h-4 w-4 text-[#FF6E6E]" />
+                    <LockIcon className="h-4 w-4 text-danger" />
                   </button>
                 ))}
               </div>
@@ -162,11 +162,11 @@ export function LockScreenOverlay({
           )}
         </div>
 
-        <div className="mt-6 space-y-2.5 border-t border-[#2C2C3A] pt-4">
+        <div className="mt-6 space-y-2.5 border-t border-subtle pt-4">
           <button
             type="button"
             onClick={onCompleteDisciplinedNight}
-            className="min-h-11 w-full rounded-md border border-[#3DD68C] bg-[#3DD68C]/15 px-4 text-sm font-semibold text-[#3DD68C] transition-colors duration-100 hover:bg-[#3DD68C]/25"
+            className="min-h-11 w-full rounded-md border border-success bg-success/15 px-4 text-sm font-semibold text-success transition-colors duration-100 hover:bg-success/25"
           >
             {t.lockOverlay.wakeFinishBtn}
           </button>
@@ -174,7 +174,7 @@ export function LockScreenOverlay({
           <button
             type="button"
             onClick={() => onRequestEmergencyUnlock(null)}
-            className="min-h-11 w-full rounded-md border border-[#6A6E7F] bg-[#1B1B25] px-4 text-xs font-medium text-[#F1F1F4] transition-colors duration-100 hover:border-[#FF6E6E] hover:text-[#FF6E6E]"
+            className="min-h-11 w-full rounded-md border border-control-card bg-card px-4 text-xs font-medium text-primary transition-colors duration-100 hover:border-danger hover:text-danger"
           >
             {format(t.lockOverlay.emergencyBtn, {
               count: requiredChallenges,

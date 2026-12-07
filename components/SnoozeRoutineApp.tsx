@@ -222,8 +222,11 @@ export function SnoozeRoutineApp() {
   }, [isMusicPlaying, state.musicPresets, state.selectedMusicId, appendLog, dict.music.title, dict.notifications.musicDoneBody, dict.notifications.musicDoneTitle]);
 
   const isTemporarilyUnlocked = hydrated && state.unlockedUntilTimestamp !== null && nowTimestamp < state.unlockedUntilTimestamp;
+
   const inScheduledNightWindow = hydrated ? isTimeInBedtimeWindow(nowMinutesOfDay, state.settings.bedtimeStart, state.settings.bedtimeEnd) : false;
+
   const isNightRestrictionActive = state.isLockActive || inScheduledNightWindow;
+
   const showFullScreenLock = hydrated && state.onboardingCompleted && state.isLockActive && !isTemporarilyUnlocked;
 
   useEffect(() => {
@@ -485,17 +488,17 @@ export function SnoozeRoutineApp() {
 
   return (
     <I18nProvider locale={state.locale} setLocale={handleSetLocale}>
-      <div className="min-h-dvh bg-[#101014] text-[#F1F1F4]">
-        <div className="mx-auto flex min-h-dvh w-full max-w-xl md:max-w-4xl flex-col pb-24">
-          <header className="sticky top-0 z-20 border-b border-[#2C2C3A] bg-[#101014] px-4 py-2.5">
+      <div className="min-h-dvh bg-canvas text-primary">
+        <div className={`mx-auto flex min-h-dvh w-full max-w-xl md:max-w-4xl flex-col ${state.onboardingCompleted ? "pb-24" : "pb-6"}`}>
+          <header className="sticky top-0 z-20 border-b border-subtle bg-canvas px-4 py-2.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#5E6AD2]/20 text-[#8A94F0]">
+                <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand/20 text-accent">
                   <MoonLockIcon className="h-4.5 w-4.5" />
                 </span>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-sm font-semibold tracking-[-0.02em] text-[#F1F1F4]">{dict.appName}</span>
-                  <span className="font-mono text-xs text-[#9CA1AB]">{clockHHMM}</span>
+                  <span className="text-sm font-semibold tracking-[-0.02em] text-primary">{dict.appName}</span>
+                  <span className="font-mono text-xs text-secondary">{clockHHMM}</span>
                 </div>
               </div>
 
@@ -507,7 +510,7 @@ export function SnoozeRoutineApp() {
                   id={langSelectId}
                   value={state.locale}
                   onChange={(e) => handleSetLocale(e.target.value as Locale)}
-                  className="h-11 rounded-md border border-[#626675] bg-[#1B1B25] px-3 py-2 text-xs font-medium text-[#F1F1F4]"
+                  className="h-11 rounded-md border border-control bg-card px-3 py-2 text-xs font-medium text-primary"
                 >
                   {SUPPORTED_LOCALES.map((loc) => (
                     <option key={loc.code} value={loc.code}>
@@ -520,19 +523,19 @@ export function SnoozeRoutineApp() {
           </header>
 
           {toastMessage && (
-            <div role="status" className="mx-4 mt-3 rounded-md border border-[#3DD68C] bg-[#3DD68C]/15 px-3 py-2 text-xs font-medium text-[#3DD68C]">
+            <div role="status" className="mx-4 mt-3 rounded-md border border-success bg-success/15 px-3 py-2 text-xs font-medium text-success">
               {toastMessage}
             </div>
           )}
 
           {showEscapeViolationAlert && (
-            <div role="alert" className="mx-4 mt-3 rounded-lg border border-[#FF6E6E] bg-[#FF6E6E]/15 p-3">
+            <div role="alert" className="mx-4 mt-3 rounded-lg border border-danger bg-danger/15 p-3">
               <div className="flex items-start gap-2.5">
-                <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6E6E]" />
+                <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
                 <div className="flex-1 space-y-1.5">
-                  <p className="text-xs font-semibold text-[#FF6E6E]">{dict.sleepView.escapeAlertTitle}</p>
-                  <p className="text-xs leading-relaxed text-[#F1F1F4]">{dict.sleepView.escapeAlertBody}</p>
-                  <button type="button" onClick={() => setShowEscapeViolationAlert(false)} className="min-h-11 rounded-md border border-[#FF6E6E] bg-[#1B1B25] px-3 text-xs font-medium text-[#F1F1F4]">
+                  <p className="text-xs font-semibold text-danger">{dict.sleepView.escapeAlertTitle}</p>
+                  <p className="text-xs leading-relaxed text-primary">{dict.sleepView.escapeAlertBody}</p>
+                  <button type="button" onClick={() => setShowEscapeViolationAlert(false)} className="min-h-11 rounded-md border border-danger bg-card px-3 text-xs font-medium text-primary">
                     {dict.sleepView.dismissBtn}
                   </button>
                 </div>
@@ -565,14 +568,14 @@ export function SnoozeRoutineApp() {
             ) : (
               activeTab === "sleep" && (
                 <div className="space-y-4">
-                  <h1 className="text-xl font-semibold tracking-[-0.03em] text-[#F1F1F4]">{dict.sleepView.pageTitle}</h1>
+                  <h1 className="text-xl font-semibold tracking-[-0.03em] text-primary">{dict.sleepView.pageTitle}</h1>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                     <div className="space-y-4">
-                      <section className="rounded-lg border border-[#2C2C3A] bg-[#1B1B25] p-4 shadow-[0_0_24px_rgba(94,106,210,0.14)] space-y-3">
+                      <section className="rounded-lg border border-subtle bg-card p-4 shadow-brand space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium text-[#9CA1AB]">{dict.sleepView.windowLabel}</span>
-                          <span className="rounded-sm bg-[#252536] px-2 py-0.5 font-mono text-xs font-medium text-[#8A94F0]">
+                          <span className="text-xs font-medium text-secondary">{dict.sleepView.windowLabel}</span>
+                          <span className="rounded-sm bg-chip px-2 py-0.5 font-mono text-xs font-medium text-accent">
                             {formatTemplate(dict.status.gateCount, {
                               count: requiredChallenges,
                             })}
@@ -580,10 +583,10 @@ export function SnoozeRoutineApp() {
                         </div>
 
                         <div>
-                          <p className="font-mono text-2xl font-semibold tracking-[-0.03em] text-[#F1F1F4]">
+                          <p className="font-mono text-2xl font-semibold tracking-[-0.03em] text-primary">
                             {state.settings.bedtimeStart} - {state.settings.bedtimeEnd}
                           </p>
-                          <p className="mt-0.5 text-xs text-[#9CA1AB]">
+                          <p className="mt-0.5 text-xs text-secondary">
                             {isNightRestrictionActive
                               ? dict.sleepView.activeNow
                               : formatTemplate(dict.sleepView.startsIn, {
@@ -594,13 +597,13 @@ export function SnoozeRoutineApp() {
                         </div>
 
                         {isTemporarilyUnlocked && state.unlockedUntilTimestamp !== null && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#F0C000] bg-[#F0C000]/10 px-3 py-2">
-                            <span className="text-xs text-[#F0C000]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning bg-warning/10 px-3 py-2">
+                            <span className="text-xs text-warning">
                               {formatTemplate(dict.sleepView.tempOpenNotice, {
                                 time: formatRemainingMMSS(state.unlockedUntilTimestamp - nowTimestamp),
                               })}
                             </span>
-                            <button type="button" onClick={handleActivateSleepLock} className="min-h-11 rounded-md bg-[#F0C000] px-3 text-xs font-semibold text-[#101014]">
+                            <button type="button" onClick={handleActivateSleepLock} className="min-h-11 rounded-md bg-warning px-3 text-xs font-semibold text-inverse">
                               {dict.sleepView.relockBtn}
                             </button>
                           </div>
@@ -609,15 +612,15 @@ export function SnoozeRoutineApp() {
                         <button
                           type="button"
                           onClick={handleActivateSleepLock}
-                          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-[#5E6AD2] px-4 text-sm font-medium text-white transition-colors duration-100 hover:bg-[#4E5BBF] active:bg-[#4550AD]"
+                          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand transition-colors duration-100 hover:bg-brand-hover active:bg-brand-active"
                         >
                           <LockIcon className="h-4 w-4" />
                           <span>{dict.sleepView.lockNowBtn}</span>
                         </button>
                       </section>
 
-                      <section className="rounded-lg border border-[#2C2C3A] bg-[#1B1B25] p-4 space-y-3">
-                        <h2 className="text-base font-semibold tracking-[-0.02em] text-[#F1F1F4]">{dict.sleepView.appsTitle}</h2>
+                      <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
+                        <h2 className="text-base font-semibold tracking-[-0.02em] text-primary">{dict.sleepView.appsTitle}</h2>
 
                         <div className="grid grid-cols-2 gap-2">
                           {state.settings.lockedApps.map((appId) => {
@@ -627,19 +630,19 @@ export function SnoozeRoutineApp() {
                                 key={appId}
                                 type="button"
                                 onClick={() => handleSocialAppAction(appId)}
-                                className="flex min-h-11 items-center justify-between rounded-md border border-[#626675] bg-[#101014] px-3 py-2 text-xs font-medium text-[#F1F1F4] transition-colors duration-100 hover:border-[#F1F1F4] active:bg-[#1F1F2E]"
+                                className="flex min-h-11 items-center justify-between rounded-md border border-control bg-canvas px-3 py-2 text-xs font-medium text-primary transition-colors duration-100 hover:border-primary active:bg-elevated"
                               >
                                 <span className="flex items-center gap-2">
-                                  <SocialAppGlyph appId={appId} className="h-4 w-4 text-[#8A94F0]" />
+                                  <SocialAppGlyph appId={appId} className="h-4 w-4 text-accent" />
                                   <span>{SOCIAL_APP_NAMES[appId]}</span>
                                 </span>
                                 {lockedNow ? (
-                                  <span className="inline-flex items-center gap-1 font-mono text-xs text-[#FF6E6E]">
+                                  <span className="inline-flex items-center gap-1 font-mono text-xs text-danger">
                                     <LockIcon className="h-3.5 w-3.5" />
                                     <span>{dict.sleepView.lockedBadge}</span>
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 font-mono text-xs text-[#3DD68C]">
+                                  <span className="inline-flex items-center gap-1 font-mono text-xs text-success">
                                     <UnlockIcon className="h-3.5 w-3.5" />
                                     <span>{dict.sleepView.openBadge}</span>
                                   </span>
@@ -708,7 +711,7 @@ export function SnoozeRoutineApp() {
             )}
           </main>
 
-          <footer className="px-4 py-3 text-center text-xs text-[#9CA1AB]">{dict.footerNote}</footer>
+          <footer className="px-4 py-3 text-center text-xs text-secondary">{dict.footerNote}</footer>
         </div>
 
         {state.onboardingCompleted && <BottomNav activeTab={activeTab} onChangeTab={setActiveTab} />}

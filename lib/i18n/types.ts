@@ -65,6 +65,7 @@ export interface TranslationDictionary {
     playBtn: string;
     stopBtn: string;
     deleteAria: string;
+    openExternalLink: string;
     kindTrack: string;
     kindPlaylist: string;
     platforms: {

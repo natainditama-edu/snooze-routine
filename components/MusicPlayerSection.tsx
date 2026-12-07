@@ -100,14 +100,14 @@ export function MusicPlayerSection({
     setShowAddForm(false);
   };
 
-  const embedHeight = parsedEmbed?.platform === "spotify" ? (parsedEmbed.kind === "playlist" ? 152 : 80) : parsedEmbed?.platform === "applemusic" ? 175 : 180;
+  const embedHeight = parsedEmbed?.platform === "spotify" ? (parsedEmbed.kind === "playlist" ? 152 : 80) : parsedEmbed?.platform === "applemusic" ? (parsedEmbed.kind === "playlist" ? 450 : 175) : 200;
 
   return (
-    <section className="rounded-lg border border-[#2C2C3A] bg-[#1B1B25] p-4 space-y-3">
+    <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <MusicNoteIcon className="h-4 w-4 text-[#8A94F0]" />
-          <h2 className="text-base font-semibold tracking-[-0.02em] text-[#F1F1F4]">{t.music.title}</h2>
+          <MusicNoteIcon className="h-4 w-4 text-accent" />
+          <h2 className="text-base font-semibold tracking-[-0.02em] text-primary">{t.music.title}</h2>
         </div>
 
         <button
@@ -117,17 +117,17 @@ export function MusicPlayerSection({
             setShowAddForm((prev) => !prev);
             setFormError("");
           }}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-[#6A6E7F] bg-[#1F1F2E] px-3 text-xs font-medium text-[#F1F1F4] transition-colors duration-100 hover:border-[#F1F1F4] active:bg-[#252536]"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-control-card bg-elevated px-3 text-xs font-medium text-primary transition-colors duration-100 hover:border-primary active:bg-chip"
         >
-          <PlusIcon className="h-3.5 w-3.5 text-[#8A94F0]" />
+          <PlusIcon className="h-3.5 w-3.5 text-accent" />
           <span>{showAddForm ? t.music.cancelBtn : t.music.addBtn}</span>
         </button>
       </div>
 
       {showAddForm && (
-        <form onSubmit={handleSaveCustomSource} className="rounded-lg border border-[#2C2C3A] bg-[#101014] p-3 space-y-3">
+        <form onSubmit={handleSaveCustomSource} className="rounded-lg border border-subtle bg-canvas p-3 space-y-3">
           <div>
-            <label htmlFor={`${baseId}-title`} className="block text-xs font-medium text-[#9CA1AB]">
+            <label htmlFor={`${baseId}-title`} className="block text-xs font-medium text-secondary">
               {t.music.titleLabel}
             </label>
             <input
@@ -137,12 +137,12 @@ export function MusicPlayerSection({
               value={customTitle}
               onChange={(e) => setCustomTitle(e.target.value)}
               placeholder={t.music.titlePlaceholder}
-              className="mt-1 min-h-11 w-full rounded-md border border-[#626675] bg-[#1B1B25] px-3 text-sm text-[#F1F1F4] placeholder-[#9CA1AB]"
+              className="mt-1 min-h-11 w-full rounded-md border border-control bg-card px-3 text-sm text-primary placeholder-secondary"
             />
           </div>
 
           <div>
-            <label htmlFor={`${baseId}-url`} className="block text-xs font-medium text-[#9CA1AB]">
+            <label htmlFor={`${baseId}-url`} className="block text-xs font-medium text-secondary">
               {t.music.urlLabel}
             </label>
             <input
@@ -153,35 +153,31 @@ export function MusicPlayerSection({
               value={customUrl}
               onChange={(e) => setCustomUrl(e.target.value)}
               placeholder={t.music.urlPlaceholder}
-              className="mt-1 min-h-11 w-full rounded-md border border-[#626675] bg-[#1B1B25] px-3 text-sm text-[#F1F1F4] placeholder-[#9CA1AB]"
+              className="mt-1 min-h-11 w-full rounded-md border border-control bg-card px-3 text-sm text-primary placeholder-secondary"
             />
           </div>
 
           {formError && (
-            <p role="alert" className="text-xs font-medium text-[#FF6E6E]">
+            <p role="alert" className="text-xs font-medium text-danger">
               {formError}
             </p>
           )}
 
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              className="min-h-11 rounded-md border border-[#626675] px-3 text-xs font-medium text-[#F1F1F4] hover:bg-[#1F1F2E] active:bg-[#252536]"
-            >
+            <button type="button" onClick={() => setShowAddForm(false)} className="min-h-11 rounded-md border border-control px-3 text-xs font-medium text-primary hover:bg-elevated active:bg-chip">
               {t.music.cancelBtn}
             </button>
-            <button type="submit" className="min-h-11 rounded-md bg-[#5E6AD2] px-4 text-xs font-medium text-white hover:bg-[#4E5BBF] active:bg-[#4550AD]">
+            <button type="submit" className="min-h-11 rounded-md bg-brand px-4 text-xs font-medium text-on-brand hover:bg-brand-hover active:bg-brand-active">
               {t.music.saveBtn}
             </button>
           </div>
         </form>
       )}
 
-      <div className="rounded-lg border border-[#2C2C3A] bg-[#101014] p-3 space-y-2.5">
+      <div className="rounded-lg border border-subtle bg-canvas p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA1AB]">{t.music.timerLabel}</span>
-          <span className="font-mono text-xs font-medium text-[#F1F1F4]">
+          <span className="text-xs font-medium text-secondary">{t.music.timerLabel}</span>
+          <span className="font-mono text-xs font-medium text-primary">
             {isPlaying
               ? format(t.music.stopsIn, {
                   time: formatMMSS(remainingSeconds),
@@ -200,7 +196,7 @@ export function MusicPlayerSection({
                 aria-pressed={active}
                 onClick={() => handleDurationPill(mins)}
                 className={`min-h-11 min-w-11 rounded-md px-3 font-mono text-xs font-medium transition-colors duration-100 ${
-                  active ? "border border-[#8A94F0] bg-[#5E6AD2]/25 text-[#F1F1F4]" : "border border-[#626675] bg-[#1B1B25] text-[#9CA1AB] hover:text-[#F1F1F4] active:bg-[#252536]"
+                  active ? "border border-accent bg-brand/25 text-primary" : "border border-control bg-card text-secondary hover:text-primary active:bg-chip"
                 }`}
               >
                 {mins}m
@@ -220,22 +216,22 @@ export function MusicPlayerSection({
               value={customMinutesStr}
               onChange={(e) => setCustomMinutesStr(e.target.value)}
               placeholder={t.music.customMinLabel}
-              className="min-h-11 w-20 rounded-md border border-[#626675] bg-[#1B1B25] px-2.5 font-mono text-xs text-[#F1F1F4] placeholder-[#9CA1AB]"
+              className="min-h-11 w-20 rounded-md border border-control bg-card px-2.5 font-mono text-xs text-primary placeholder-secondary"
             />
-            <button type="submit" className="min-h-11 rounded-md border border-[#626675] bg-[#1F1F2E] px-3 text-xs font-medium text-[#F1F1F4] hover:border-[#F1F1F4] active:bg-[#252536]">
+            <button type="submit" className="min-h-11 rounded-md border border-control bg-elevated px-3 text-xs font-medium text-primary hover:border-primary active:bg-chip">
               {t.music.setBtn}
             </button>
           </form>
         </div>
 
         {timerJustFinished && !isPlaying && (
-          <p role="status" className="rounded-md border border-[#3DD68C] bg-[#3DD68C]/10 px-3 py-2 text-xs text-[#3DD68C]">
+          <p role="status" className="rounded-md border border-success bg-success/10 px-3 py-2 text-xs text-success">
             {t.music.timerEnded}
           </p>
         )}
       </div>
 
-      <ul className="divide-y divide-[#2C2C3A] rounded-lg border border-[#2C2C3A] bg-[#101014] overflow-hidden">
+      <ul className="divide-y divide-subtle rounded-lg border border-subtle bg-canvas overflow-hidden">
         {presets.map((preset) => {
           const selected = preset.id === activePreset?.id;
           const isCustom = preset.id.startsWith("custom-");
@@ -248,16 +244,16 @@ export function MusicPlayerSection({
                 aria-pressed={selected}
                 onClick={() => onSelectPreset(preset.id)}
                 className={`flex min-h-11 flex-1 items-center justify-between gap-2 px-3 py-2 text-left transition-colors duration-100 ${
-                  selected ? "bg-[#5E6AD2]/15 text-[#F1F1F4]" : "text-[#9CA1AB] hover:bg-[#1F1F2E] hover:text-[#F1F1F4] active:bg-[#252536]"
+                  selected ? "bg-brand/15 text-primary" : "text-secondary hover:bg-elevated hover:text-primary active:bg-chip"
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-[#3DD68C] bg-[#3DD68C] text-[#101014]" : "border-[#626675]"}`}>
+                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-success bg-success text-inverse" : "border-control"}`}>
                     {selected && <CheckIcon className="h-2.5 w-2.5" />}
                   </span>
-                  <span className="truncate text-sm font-medium text-[#F1F1F4]">{preset.title}</span>
+                  <span className="truncate text-sm font-medium text-primary">{preset.title}</span>
                 </span>
-                <span className="shrink-0 rounded-sm bg-[#252536] px-2 py-0.5 font-mono text-xs text-[#9CA1AB]">{platformText}</span>
+                <span className="shrink-0 rounded-sm bg-chip px-2 py-0.5 font-mono text-xs text-secondary">{platformText}</span>
               </button>
 
               {isCustom && (
@@ -265,7 +261,7 @@ export function MusicPlayerSection({
                   type="button"
                   aria-label={`${t.music.deleteAria}: ${preset.title}`}
                   onClick={() => onDeletePreset(preset.id)}
-                  className="flex min-h-11 min-w-11 items-center justify-center text-[#9CA1AB] hover:bg-[#FF6E6E]/15 hover:text-[#FF6E6E]"
+                  className="flex min-h-11 min-w-11 items-center justify-center text-secondary hover:bg-danger/15 hover:text-danger"
                 >
                   <TrashIcon className="h-4 w-4" />
                 </button>
@@ -281,7 +277,7 @@ export function MusicPlayerSection({
             <button
               type="button"
               onClick={() => onStartPlayback(durationMinutes)}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-[#5E6AD2] px-4 text-sm font-medium text-white transition-colors duration-100 hover:bg-[#4E5BBF] active:bg-[#4550AD]"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand transition-colors duration-100 hover:bg-brand-hover active:bg-brand-active"
             >
               <PlayIcon className="h-3.5 w-3.5" />
               <span>{format(t.music.playBtn, { mins: durationMinutes })}</span>
@@ -290,7 +286,7 @@ export function MusicPlayerSection({
             <button
               type="button"
               onClick={onStopPlayback}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-[#FF6E6E] bg-[#FF6E6E]/15 px-4 text-sm font-medium text-[#FF6E6E] transition-colors duration-100 hover:bg-[#FF6E6E]/25 active:bg-[#FF6E6E]/30"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-danger bg-danger/15 px-4 text-sm font-medium text-danger transition-colors duration-100 hover:bg-danger/25 active:bg-danger/30"
             >
               <StopIcon className="h-3.5 w-3.5" />
               <span>
@@ -302,11 +298,23 @@ export function MusicPlayerSection({
           )}
 
           {isPlaying && parsedEmbed && parsedEmbed.platform !== "builtin" && (
-            <div className="overflow-hidden rounded-lg border border-[#2C2C3A] bg-[#101014]">
+            <div className="overflow-hidden rounded-lg border border-subtle bg-canvas">
               {parsedEmbed.platform === "audio" ? (
                 <div className="p-3">
                   <audio src={parsedEmbed.embedUrl} controls autoPlay loop className="h-10 w-full" />
                 </div>
+              ) : parsedEmbed.platform === "applemusic" ? (
+                <iframe
+                  key={`${activePreset.id}-${parsedEmbed.embedUrl}`}
+                  src={parsedEmbed.embedUrl}
+                  title={activePreset.title}
+                  width={360}
+                  height={embedHeight}
+                  allow="autoplay *; encrypted-media *; fullscreen *; clipboard-write *"
+                  sandbox="allow-forms allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  className="block w-full border-0"
+                />
               ) : (
                 <iframe
                   key={`${activePreset.id}-${parsedEmbed.embedUrl}`}
@@ -314,13 +322,24 @@ export function MusicPlayerSection({
                   title={activePreset.title}
                   width={360}
                   height={embedHeight}
-                  allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                  sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
-                  referrerPolicy="no-referrer"
-                  loading="lazy"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share"
+                  referrerPolicy="strict-origin-when-cross-origin"
                   className="block w-full border-0"
                 />
               )}
+              <div className="flex items-center justify-between gap-2 border-t border-subtle bg-card px-3 py-1.5">
+                <span className="truncate text-xs text-secondary">{activePreset.title}</span>
+                <a
+                  href={activePreset.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 shrink-0 items-center rounded-md px-2.5 text-xs font-medium text-accent transition-colors duration-100 hover:text-primary"
+                >
+                  {format(t.music.openExternalLink, {
+                    platform: t.music.platforms[activePreset.platform],
+                  })}
+                </a>
+              </div>
             </div>
           )}
         </div>

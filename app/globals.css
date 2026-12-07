@@ -1,26 +1,56 @@
 @import "tailwindcss";
 
 :root {
-  --bg-base: #101014;
-  --bg-neutral: #1b1b25;
-  --bg-surface: #1f1f2e;
-  --bg-popover: #252536;
-  --primary: #5e6ad2;
-  --primary-hover: #4e5bbf;
-  --secondary: #8a94f0;
+  --bg-canvas: #101014;
+  --bg-card: #1b1b25;
+  --bg-elevated: #1f1f2e;
+  --bg-chip: #252536;
+  --bg-media: #08080b;
+  --bg-backdrop: rgba(10, 10, 14, 0.78);
+  --brand: #5e6ad2;
+  --brand-hover: #4e5bbf;
+  --brand-active: #4550ad;
+  --accent: #8a94f0;
   --text-primary: #f1f1f4;
   --text-secondary: #9ca1ab;
+  --text-on-brand: #ffffff;
+  --text-inverse: #101014;
   --border-subtle: #2c2c3a;
-  --border-control: #6a6e7f;
-  --success: #3dd68c;
-  --warning: #f0c000;
-  --error: #ff6e6e;
+  --border-control: #626675;
+  --border-control-card: #6a6e7f;
+  --status-success: #3dd68c;
+  --status-warning: #f0c000;
+  --status-danger: #ff6e6e;
+  --glow-brand: 0 0 24px rgba(94, 106, 210, 0.16);
+  --elevation-modal: 0 24px 48px rgba(0, 0, 0, 0.45);
   color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--bg-base);
+  --color-background: var(--bg-canvas);
   --color-foreground: var(--text-primary);
+  --color-canvas: var(--bg-canvas);
+  --color-card: var(--bg-card);
+  --color-elevated: var(--bg-elevated);
+  --color-chip: var(--bg-chip);
+  --color-media: var(--bg-media);
+  --color-backdrop: var(--bg-backdrop);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-active: var(--brand-active);
+  --color-accent: var(--accent);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-on-brand: var(--text-on-brand);
+  --color-inverse: var(--text-inverse);
+  --color-subtle: var(--border-subtle);
+  --color-control: var(--border-control);
+  --color-control-card: var(--border-control-card);
+  --color-success: var(--status-success);
+  --color-warning: var(--status-warning);
+  --color-danger: var(--status-danger);
+  --shadow-brand: var(--glow-brand);
+  --shadow-modal: var(--elevation-modal);
   --font-sans: var(--font-inter);
   --font-mono: var(--font-jetbrains-mono);
 }
@@ -32,7 +62,7 @@
 
   html,
   body {
-    background-color: var(--bg-base);
+    background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family:
       var(--font-inter),
@@ -65,7 +95,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #8a94f0;
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 }

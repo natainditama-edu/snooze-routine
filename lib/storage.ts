@@ -38,7 +38,7 @@ export const DEFAULT_MUSIC_PRESETS: MusicPreset[] = [
     title: "Mellow Lo-Fi Night",
     platform: "ytmusic",
     kind: "track",
-    url: "https://music.youtube.com/watch?v=jfKfPfyJRdk",
+    url: "https://music.youtube.com/watch?v=N2m4RFhCqKg",
     defaultDurationMinutes: 30,
   },
   {
@@ -46,7 +46,7 @@ export const DEFAULT_MUSIC_PRESETS: MusicPreset[] = [
     title: "Pure Ambient Sleep",
     platform: "applemusic",
     kind: "playlist",
-    url: "https://music.apple.com/us/playlist/sleep-sounds/pl.0ef59752c0cd457dbf1391f08bd0a916",
+    url: "https://music.apple.com/us/album/432-hz-deep-sleep/1668120551",
     defaultDurationMinutes: 45,
   },
 ];
@@ -116,7 +116,25 @@ export function loadAppState(): PersistedAppState {
       bestStreak: sanitizeNonNegInt(parsed.bestStreak, 0, 3650),
       bolosCount: sanitizeNonNegInt(parsed.bolosCount, 0, 10_000),
       totalSavedMinutes: sanitizeNonNegInt(parsed.totalSavedMinutes, 0, 1_000_000),
-      musicPresets: Array.isArray(parsed.musicPresets) && parsed.musicPresets.length > 0 ? parsed.musicPresets.slice(0, 30) : defaults.musicPresets,
+      musicPresets:
+        Array.isArray(parsed.musicPresets) && parsed.musicPresets.length > 0
+          ? parsed.musicPresets.slice(0, 30).map((item) => {
+              if (item.id === "preset-ytmusic-mellow" && item.url.includes("jfKfPfyJRdk")) {
+                return {
+                  ...item,
+                  url: "https://music.youtube.com/watch?v=N2m4RFhCqKg",
+                };
+              }
+              if (item.id === "preset-apple-sleep" && (item.url.includes("pl.0ef59752c0cd457dbf1391f08bd0a916") || item.url.includes("/id/album/432-hz-deep-sleep/1668120551"))) {
+                return {
+                  ...item,
+                  title: "Pure Ambient Sleep",
+                  url: "https://music.apple.com/us/album/432-hz-deep-sleep/1668120551",
+                };
+              }
+              return item;
+            })
+          : defaults.musicPresets,
       selectedMusicId: typeof parsed.selectedMusicId === "string" ? parsed.selectedMusicId.slice(0, 80) : defaults.selectedMusicId,
       brainDumpItems: Array.isArray(parsed.brainDumpItems) ? parsed.brainDumpItems.slice(0, 100) : [],
       dailyRecords: Array.isArray(parsed.dailyRecords) ? parsed.dailyRecords.slice(-60) : [],

@@ -39,7 +39,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="id" className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-[#101014] text-[#F1F1F4]">{children}</body>
+      <body className="min-h-full flex flex-col bg-canvas text-primary">{children}</body>
     </html>
   );
 }

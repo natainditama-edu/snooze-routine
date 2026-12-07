@@ -67,6 +67,7 @@ export const jaDictionary: TranslationDictionary = {
     playBtn: "再生する ({mins}分)",
     stopBtn: "停止 ({time})",
     deleteAria: "音楽を削除",
+    openExternalLink: "{platform} で開く",
     kindTrack: "単曲",
     kindPlaylist: "プレイリスト",
     platforms: {

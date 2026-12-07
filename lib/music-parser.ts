@@ -81,7 +81,7 @@ export function parseMusicUrl(rawInput: string): ParsedMusicSource | null {
         valid: true,
         platform: isYtMusic ? "ytmusic" : "youtube",
         kind: "playlist",
-        embedUrl: `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(safeListId)}&rel=0`,
+        embedUrl: `https://www.youtube.com/embed/videoseries?list=${encodeURIComponent(safeListId)}&autoplay=1&rel=0&playsinline=1`,
         cleanUrl: trimmed,
       };
     }
@@ -92,7 +92,7 @@ export function parseMusicUrl(rawInput: string): ParsedMusicSource | null {
         valid: true,
         platform: isYtMusic ? "ytmusic" : "youtube",
         kind: safeListId ? "playlist" : "track",
-        embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(safeVideoId)}?rel=0${listQuery}`,
+        embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(safeVideoId)}?autoplay=1&rel=0&playsinline=1${listQuery}`,
         cleanUrl: trimmed,
       };
     }

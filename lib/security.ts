@@ -18,6 +18,27 @@ const ipBuckets = new Map<string, RateBucket>();
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 25;
 
+const ALLOWED_TUNNEL_HOSTS = new Set<string>(["2977-85-155-79-10.ngrok-free.app"]);
+
+function isTrustedOriginHost(hostname: string, request: NextRequest): boolean {
+  const lower = hostname.toLowerCase();
+  if (ALLOWED_TUNNEL_HOSTS.has(lower) || lower.endsWith(".ngrok-free.app") || lower.endsWith(".ngrok.app")) {
+    return true;
+  }
+
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim().split(":")[0]?.toLowerCase();
+  if (forwardedHost && lower === forwardedHost) {
+    return true;
+  }
+
+  const hostHeader = request.headers.get("host")?.trim().split(":")[0]?.toLowerCase();
+  if (hostHeader && lower === hostHeader) {
+    return true;
+  }
+
+  return lower === request.nextUrl.hostname.toLowerCase();
+}
+
 export function verifySameOriginRequest(request: NextRequest): boolean {
   const secFetchSite = request.headers.get("sec-fetch-site");
   if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
@@ -25,8 +46,15 @@ export function verifySameOriginRequest(request: NextRequest): boolean {
   }
 
   const origin = request.headers.get("origin");
-  if (origin && origin !== request.nextUrl.origin) {
-    return false;
+  if (origin) {
+    try {
+      const originUrl = new URL(origin);
+      if (!isTrustedOriginHost(originUrl.hostname, request)) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
   }
 
   return true;

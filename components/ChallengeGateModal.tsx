@@ -483,14 +483,14 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
   const appSuffix = targetApp ? `: ${SOCIAL_APP_NAMES[targetApp]}` : "";
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby={`${baseId}-modal-title`} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-[#2C2C3A] bg-[#1F1F2E] p-4 shadow-[0_24px_48px_rgba(0,0,0,0.45)] space-y-4">
+    <div role="dialog" aria-modal="true" aria-labelledby={`${baseId}-modal-title`} className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-xs">
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-subtle bg-elevated p-4 shadow-modal space-y-4">
         <div className="flex items-baseline justify-between gap-2">
-          <h2 id={`${baseId}-modal-title`} className="text-lg font-semibold tracking-[-0.02em] text-[#F1F1F4]">
+          <h2 id={`${baseId}-modal-title`} className="text-lg font-semibold tracking-[-0.02em] text-primary">
             {format(t.challenges.title, { total: sequence.length })}
             {appSuffix}
           </h2>
-          <span className="shrink-0 font-mono text-xs font-medium text-[#F0C000]">
+          <span className="shrink-0 font-mono text-xs font-medium text-warning">
             {format(t.challenges.stepOf, {
               current: stepIndex + 1,
               total: sequence.length,
@@ -502,15 +502,15 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
           {sequence.map((ch, idx) => {
             const done = idx < stepIndex || (idx === stepIndex && aiResult?.passed);
             const active = idx === stepIndex;
-            return <div key={ch.code} className={`h-1.5 rounded-full transition-colors duration-150 ${done ? "bg-[#3DD68C]" : active ? "bg-[#8A94F0]" : "bg-[#2C2C3A]"}`} />;
+            return <div key={ch.code} className={`h-1.5 rounded-full transition-colors duration-150 ${done ? "bg-success" : active ? "bg-accent" : "bg-subtle"}`} />;
           })}
         </div>
 
-        <div className="rounded-lg border border-[#2C2C3A] bg-[#101014] p-3.5 space-y-3">
+        <div className="rounded-lg border border-subtle bg-canvas p-3.5 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-xs text-[#9CA1AB]">{currentChallenge.code}</span>
+            <span className="font-mono text-xs text-secondary">{currentChallenge.code}</span>
             {currentChallenge.durationSeconds > 0 && (
-              <span className="rounded-sm bg-[#252536] px-2 py-0.5 font-mono text-xs text-[#F1F1F4]">
+              <span className="rounded-sm bg-chip px-2 py-0.5 font-mono text-xs text-primary">
                 {elapsedSeconds}s / {currentChallenge.durationSeconds}s
               </span>
             )}
@@ -518,15 +518,15 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
 
           {currentChallenge.id === "typing_oath" && (
             <form onSubmit={handleValidateTyping} className="space-y-3">
-              <h3 className="text-sm font-semibold text-[#F1F1F4]">{t.challenges.items.typing_oath.title}</h3>
+              <h3 className="text-sm font-semibold text-primary">{t.challenges.items.typing_oath.title}</h3>
 
-              <p className="rounded-md border border-[#2C2C3A] bg-[#1B1B25] p-3 text-xs leading-relaxed select-none">
-                <span className="text-[#3DD68C]">{targetOath.slice(0, typedOath.length)}</span>
-                <span className="text-[#9CA1AB]">{targetOath.slice(typedOath.length)}</span>
+              <p className="rounded-md border border-subtle bg-card p-3 text-xs leading-relaxed select-none">
+                <span className="text-success">{targetOath.slice(0, typedOath.length)}</span>
+                <span className="text-secondary">{targetOath.slice(typedOath.length)}</span>
               </p>
 
               <div>
-                <label htmlFor={`${baseId}-oath`} className="block text-xs font-medium text-[#9CA1AB]">
+                <label htmlFor={`${baseId}-oath`} className="block text-xs font-medium text-secondary">
                   {t.challenges.items.typing_oath.oathLabel}
                 </label>
                 <input
@@ -540,10 +540,10 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                   }}
                   disabled={isValidating || Boolean(aiResult?.passed)}
                   placeholder={t.challenges.items.typing_oath.oathPlaceholder}
-                  className="mt-1 min-h-11 w-full rounded-md border border-[#626675] bg-[#1B1B25] px-3 text-sm text-[#F1F1F4] placeholder-[#9CA1AB]"
+                  className="mt-1 min-h-11 w-full rounded-md border border-control bg-card px-3 text-sm text-primary placeholder-secondary"
                 />
                 {typoNotice && (
-                  <p role="alert" className="mt-1 text-xs text-[#FF6E6E]">
+                  <p role="alert" className="mt-1 text-xs text-danger">
                     {typoNotice}
                   </p>
                 )}
@@ -551,15 +551,15 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
 
               <div>
                 <div className="flex items-center justify-between">
-                  <label htmlFor={`${baseId}-reason`} className="text-xs font-medium text-[#9CA1AB]">
+                  <label htmlFor={`${baseId}-reason`} className="text-xs font-medium text-secondary">
                     {t.challenges.items.typing_oath.reasonLabel}
                   </label>
-                  <span className={`font-mono text-xs ${reasonReady ? "text-[#3DD68C]" : "text-[#9CA1AB]"}`}>{isCjkLocale ? `${reasonText.trim().length}/24` : `${reasonWords.length}/12`}</span>
+                  <span className={`font-mono text-xs ${reasonReady ? "text-success" : "text-secondary"}`}>{isCjkLocale ? `${reasonText.trim().length}/24` : `${reasonWords.length}/12`}</span>
                 </div>
-
                 <textarea
                   id={`${baseId}-reason`}
                   rows={2}
+                  maxLength={600}
                   value={reasonText}
                   onChange={(e) => setReasonText(e.target.value)}
                   onPaste={(e) => {
@@ -568,7 +568,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                   }}
                   disabled={!oathMatched || isValidating || Boolean(aiResult?.passed)}
                   placeholder={t.challenges.items.typing_oath.reasonPlaceholder}
-                  className="mt-1 w-full rounded-md border border-[#626675] bg-[#1B1B25] p-3 text-sm text-[#F1F1F4] placeholder-[#9CA1AB] disabled:opacity-50"
+                  className="mt-1 w-full rounded-md border border-control bg-card p-3 text-sm text-primary placeholder-secondary disabled:opacity-50"
                 />
               </div>
 
@@ -576,7 +576,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                 <button
                   type="submit"
                   disabled={!oathMatched || !reasonReady || isValidating}
-                  className="min-h-11 w-full rounded-md bg-[#5E6AD2] px-4 text-sm font-medium text-white hover:bg-[#4E5BBF] disabled:opacity-45"
+                  className="min-h-11 w-full rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover disabled:opacity-45"
                 >
                   {t.challenges.items.typing_oath.submitBtn}
                 </button>
@@ -586,12 +586,12 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
 
           {currentChallenge.id === "camera_pose" && (
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-[#F1F1F4]">{t.challenges.items.camera_pose.title}</h3>
+              <h3 className="text-sm font-semibold text-primary">{t.challenges.items.camera_pose.title}</h3>
 
-              <p className="rounded-md border border-[#5E6AD2] bg-[#5E6AD2]/15 p-3 text-xs font-medium text-[#F1F1F4]">{t.challenges.items.camera_pose.poses[poseVariantIdx]}</p>
+              <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{t.challenges.items.camera_pose.poses[poseVariantIdx]}</p>
 
               {cameraStarted && (
-                <div className="relative aspect-4/3 overflow-hidden rounded-lg border border-[#2C2C3A] bg-black">
+                <div className="relative aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">
                   <video ref={videoRef} width={320} height={240} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
                 </div>
               )}
@@ -600,34 +600,33 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                 <button
                   type="button"
                   onClick={() => void startCameraChallenge("pose")}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-[#5E6AD2] px-4 text-sm font-medium text-white hover:bg-[#4E5BBF]"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
                 >
                   <CameraIcon className="h-4 w-4" />
                   <span>{t.challenges.items.camera_pose.startBtn}</span>
                 </button>
               )}
 
-              {cameraStarted && !sensorWarning && <p className="text-center text-xs text-[#3DD68C]">{t.challenges.items.camera_pose.steadyHint}</p>}
+              {cameraStarted && !sensorWarning && <p className="text-center text-xs text-success">{t.challenges.items.camera_pose.steadyHint}</p>}
             </div>
           )}
 
           {currentChallenge.id === "mic_humming" && (
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-[#F1F1F4]">{t.challenges.items.mic_humming.title}</h3>
+              <h3 className="text-sm font-semibold text-primary">{t.challenges.items.mic_humming.title}</h3>
 
               {micStarted && (
-                <div className="space-y-2 rounded-md border border-[#2C2C3A] bg-[#1B1B25] p-3">
-                  <div className="flex justify-between font-mono text-xs text-[#9CA1AB]">
+                <div className="space-y-2 rounded-md border border-subtle bg-card p-3">
+                  <div className="flex justify-between font-mono text-xs text-secondary">
                     <span>0%</span>
-                    <span className="text-[#3DD68C]">{t.challenges.items.mic_humming.bandLabel}</span>
+                    <span className="text-success">{t.challenges.items.mic_humming.bandLabel}</span>
                     <span>100%</span>
                   </div>
-
-                  <div className="relative h-3 w-full overflow-hidden rounded-full bg-[#101014]">
-                    <div className="absolute top-0 bottom-0 border-x border-[#3DD68C]/50 bg-[#3DD68C]/15" style={{ left: "6%", width: "72%" }} />
-                    <div className={`h-full transition-all duration-75 ${liveVolumeLevel >= 6 && liveVolumeLevel <= 78 ? "bg-[#3DD68C]" : "bg-[#F0C000]"}`} style={{ width: `${liveVolumeLevel}%` }} />
+                  <div className="relative h-3 w-full overflow-hidden rounded-full bg-canvas">
+                    <div className="absolute top-0 bottom-0 border-x border-success/50 bg-success/15" style={{ left: "6%", width: "72%" }} />
+                    <div className={`h-full transition-all duration-75 ${liveVolumeLevel >= 6 && liveVolumeLevel <= 78 ? "bg-success" : "bg-warning"}`} style={{ width: `${liveVolumeLevel}%` }} />
                   </div>
-                  {!sensorWarning && <p className="text-center text-xs text-[#3DD68C]">{t.challenges.items.mic_humming.steadyOk}</p>}
+                  {!sensorWarning && <p className="text-center text-xs text-success">{t.challenges.items.mic_humming.steadyOk}</p>}
                 </div>
               )}
 
@@ -635,7 +634,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                 <button
                   type="button"
                   onClick={() => void startMicHummingChallenge()}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-[#5E6AD2] px-4 text-sm font-medium text-white hover:bg-[#4E5BBF]"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
                 >
                   <MicIcon className="h-4 w-4" />
                   <span>{t.challenges.items.mic_humming.startBtn}</span>
@@ -646,15 +645,14 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
 
           {currentChallenge.id === "orbit_object" && (
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-[#F1F1F4]">{t.challenges.items.orbit_object.title}</h3>
+              <h3 className="text-sm font-semibold text-primary">{t.challenges.items.orbit_object.title}</h3>
 
               {!orbitDone ? (
                 <div className="space-y-2.5">
-                  <p className="text-xs text-[#9CA1AB]">{t.challenges.items.orbit_object.holdHint}</p>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#1B1B25]">
-                    <div className="h-full bg-[#5E6AD2] transition-all duration-100" style={{ width: `${orbitProgress}%` }} />
+                  <p className="text-xs text-secondary">{t.challenges.items.orbit_object.holdHint}</p>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-card">
+                    <div className="h-full bg-brand transition-all duration-100" style={{ width: `${orbitProgress}%` }} />
                   </div>
-
                   <button
                     type="button"
                     onPointerDown={() => {
@@ -665,7 +663,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                     onPointerLeave={handleReleaseOrbitEarly}
                     onPointerCancel={handleReleaseOrbitEarly}
                     className={`h-12 w-full select-none rounded-lg border font-mono text-xs font-semibold transition-colors duration-100 ${
-                      isHoldingOrbit ? "border-[#8A94F0] bg-[#5E6AD2]/25 text-[#F1F1F4]" : "border-[#626675] bg-[#1B1B25] text-[#F1F1F4]"
+                      isHoldingOrbit ? "border-accent bg-brand/25 text-primary" : "border-control bg-card text-primary"
                     }`}
                   >
                     {format(t.challenges.items.orbit_object.holdBtn, {
@@ -675,14 +673,14 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  <p className="text-xs text-[#9CA1AB]">{t.challenges.items.orbit_object.photoHint}</p>
-                  <p className="rounded-md border border-[#5E6AD2] bg-[#5E6AD2]/15 p-3 text-xs font-medium text-[#F1F1F4]">{t.challenges.items.orbit_object.objects[objectVariantIdx]}</p>
+                  <p className="text-xs text-secondary">{t.challenges.items.orbit_object.photoHint}</p>
+                  <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{t.challenges.items.orbit_object.objects[objectVariantIdx]}</p>
 
                   {!cameraStarted && !aiResult?.passed && !isValidating && (
                     <button
                       type="button"
                       onClick={() => void startCameraChallenge("object")}
-                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-[#5E6AD2] px-4 text-sm font-medium text-white hover:bg-[#4E5BBF]"
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
                     >
                       <CameraIcon className="h-4 w-4" />
                       <span>{t.challenges.items.orbit_object.startCamBtn}</span>
@@ -691,10 +689,10 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
 
                   {cameraStarted && (
                     <div className="space-y-2">
-                      <div className="aspect-4/3 overflow-hidden rounded-lg border border-[#2C2C3A] bg-black">
+                      <div className="aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">
                         <video ref={videoRef} width={320} height={240} playsInline muted className="h-full w-full object-cover" />
                       </div>
-                      <button type="button" onClick={handleCaptureObjectPhoto} className="min-h-11 w-full rounded-md bg-[#3DD68C] px-4 text-sm font-semibold text-[#101014]">
+                      <button type="button" onClick={handleCaptureObjectPhoto} className="min-h-11 w-full rounded-md bg-success px-4 text-sm font-semibold text-inverse">
                         {t.challenges.items.orbit_object.snapBtn}
                       </button>
                     </div>
@@ -706,10 +704,10 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
 
           {currentChallenge.id === "camera_sway" && (
             <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-[#F1F1F4]">{t.challenges.items.camera_sway.title}</h3>
+              <h3 className="text-sm font-semibold text-primary">{t.challenges.items.camera_sway.title}</h3>
 
               {cameraStarted && (
-                <div className="relative aspect-4/3 overflow-hidden rounded-lg border border-[#2C2C3A] bg-black">
+                <div className="relative aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">
                   <video ref={videoRef} width={320} height={240} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
                 </div>
               )}
@@ -718,42 +716,39 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                 <button
                   type="button"
                   onClick={() => void startCameraChallenge("sway")}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-[#5E6AD2] px-4 text-sm font-medium text-white hover:bg-[#4E5BBF]"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
                 >
                   <CameraIcon className="h-4 w-4" />
                   <span>{t.challenges.items.camera_sway.startBtn}</span>
                 </button>
               )}
 
-              {cameraStarted && !sensorWarning && <p className="text-center text-xs text-[#3DD68C]">{t.challenges.items.camera_sway.moveHint}</p>}
+              {cameraStarted && !sensorWarning && <p className="text-center text-xs text-success">{t.challenges.items.camera_sway.moveHint}</p>}
             </div>
           )}
 
           {sensorWarning && (
-            <div role="alert" className="flex items-start gap-2 rounded-md border border-[#F0C000] bg-[#F0C000]/10 p-2.5 text-xs text-[#F0C000]">
+            <div role="alert" className="flex items-start gap-2 rounded-md border border-warning bg-warning/10 p-2.5 text-xs text-warning">
               <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{sensorWarning}</span>
             </div>
           )}
 
           {isValidating && (
-            <p role="status" className="rounded-md border border-[#5E6AD2] bg-[#5E6AD2]/15 p-3 text-xs font-medium text-[#F1F1F4]">
+            <p role="status" className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">
               {t.challenges.validating}
             </p>
           )}
 
           {aiResult && !isValidating && (
-            <div
-              role={aiResult.passed ? "status" : "alert"}
-              className={`rounded-lg border p-3 space-y-2.5 ${aiResult.passed ? "border-[#3DD68C] bg-[#3DD68C]/10" : "border-[#FF6E6E] bg-[#FF6E6E]/10"}`}
-            >
-              <p className={`flex items-center gap-1.5 text-xs font-semibold ${aiResult.passed ? "text-[#3DD68C]" : "text-[#FF6E6E]"}`}>
+            <div role={aiResult.passed ? "status" : "alert"} className={`rounded-lg border p-3 space-y-2.5 ${aiResult.passed ? "border-success bg-success/10" : "border-danger bg-danger/10"}`}>
+              <p className={`flex items-center gap-1.5 text-xs font-semibold ${aiResult.passed ? "text-success" : "text-danger"}`}>
                 {aiResult.passed && <CheckIcon className="h-3.5 w-3.5" />}
                 <span>{aiResult.feedback}</span>
               </p>
 
               {aiResult.passed ? (
-                <button type="button" onClick={handleAdvanceStep} className="min-h-11 w-full rounded-md bg-[#3DD68C] px-4 text-sm font-semibold text-[#101014] hover:opacity-95">
+                <button type="button" onClick={handleAdvanceStep} className="min-h-11 w-full rounded-md bg-success px-4 text-sm font-semibold text-inverse hover:opacity-95">
                   {stepIndex + 1 < sequence.length
                     ? t.challenges.nextBtn
                     : format(t.challenges.unlockNowBtn, {
@@ -761,11 +756,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                       })}
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={resetCurrentStepState}
-                  className="min-h-11 w-full rounded-md border border-[#FF6E6E] bg-[#1B1B25] px-4 text-xs font-medium text-[#F1F1F4] hover:bg-[#252536]"
-                >
+                <button type="button" onClick={resetCurrentStepState} className="min-h-11 w-full rounded-md border border-danger bg-card px-4 text-xs font-medium text-primary hover:bg-chip">
                   {t.challenges.retryBtn}
                 </button>
               )}
@@ -779,7 +770,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
             stopAllMedia();
             onGiveUpAndSleep(stepIndex + 1);
           }}
-          className="min-h-11 w-full rounded-md border border-[#3DD68C] bg-[#3DD68C]/15 px-4 text-sm font-semibold text-[#3DD68C] transition-colors duration-100 hover:bg-[#3DD68C]/25"
+          className="min-h-11 w-full rounded-md border border-success bg-success/15 px-4 text-sm font-semibold text-success transition-colors duration-100 hover:bg-success/25"
         >
           {t.challenges.cancelToSleepBtn}
         </button>

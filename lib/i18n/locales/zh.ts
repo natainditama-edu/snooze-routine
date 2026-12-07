@@ -67,6 +67,7 @@ export const zhDictionary: TranslationDictionary = {
     playBtn: "播放音乐 ({mins}分钟)",
     stopBtn: "停止 ({time})",
     deleteAria: "删除音乐",
+    openExternalLink: "在 {platform} 中打开",
     kindTrack: "单曲",
     kindPlaylist: "歌单",
     platforms: {
