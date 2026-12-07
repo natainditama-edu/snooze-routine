@@ -51,16 +51,25 @@ export const DEFAULT_MUSIC_PRESETS: MusicPreset[] = [
   },
 ];
 
-export function createInitialAppState(initialLocale: Locale = "id"): PersistedAppState {
+export interface InitialStateSeed {
+  initialLocale?: Locale;
+  defaultMusicPresets?: MusicPreset[];
+  defaultLockedApps?: SocialAppId[];
+}
+
+export function createInitialAppState(seed: InitialStateSeed = {}): PersistedAppState {
+  const presets = seed.defaultMusicPresets && seed.defaultMusicPresets.length > 0 ? seed.defaultMusicPresets : DEFAULT_MUSIC_PRESETS;
+  const lockedApps = seed.defaultLockedApps && seed.defaultLockedApps.length > 0 ? seed.defaultLockedApps : (["tiktok", "instagram", "youtube", "x"] as SocialAppId[]);
+
   return {
     version: 3,
     onboardingCompleted: false,
-    locale: initialLocale,
+    locale: seed.initialLocale ?? "id",
     settings: {
       bedtimeStart: "23:00",
       bedtimeEnd: "06:00",
       unlockGrantMinutes: 10,
-      lockedApps: ["tiktok", "instagram", "youtube", "x"],
+      lockedApps,
       notificationsEnabled: false,
       autoStartMusicOnLock: true,
       defaultSleepTimerMinutes: 30,
@@ -69,8 +78,8 @@ export function createInitialAppState(initialLocale: Locale = "id"): PersistedAp
     bestStreak: 0,
     bolosCount: 0,
     totalSavedMinutes: 0,
-    musicPresets: DEFAULT_MUSIC_PRESETS,
-    selectedMusicId: "preset-synth-piano",
+    musicPresets: presets,
+    selectedMusicId: presets[0]?.id ?? "preset-synth-piano",
     brainDumpItems: [],
     dailyRecords: [],
     sessionLogs: [],
@@ -84,18 +93,19 @@ function sanitizeNonNegInt(val: unknown, fallback = 0, max = 100_000): number {
   return Math.max(0, Math.min(max, Math.floor(val)));
 }
 
-export function loadAppState(fallbackLocale: Locale = "id"): PersistedAppState {
+export function loadAppState(seed: InitialStateSeed = {}): PersistedAppState {
   if (typeof window === "undefined") {
-    return createInitialAppState(fallbackLocale);
+    return createInitialAppState(seed);
   }
+
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialAppState(fallbackLocale);
+    if (!raw) return createInitialAppState(seed);
+
     const parsed = JSON.parse(raw) as Partial<PersistedAppState>;
-    const defaults = createInitialAppState(fallbackLocale);
+    const defaults = createInitialAppState(seed);
 
     const safeLocale: Locale = isValidLocale(parsed.locale) ? parsed.locale : defaults.locale;
-
     const rawSettings: Partial<PersistedAppState["settings"]> = parsed.settings ?? {};
     const safeLockedApps = Array.isArray(rawSettings.lockedApps) ? rawSettings.lockedApps.filter((a): a is SocialAppId => VALID_APPS.has(a as SocialAppId)) : [];
 
@@ -143,7 +153,7 @@ export function loadAppState(fallbackLocale: Locale = "id"): PersistedAppState {
       unlockedUntilTimestamp: typeof parsed.unlockedUntilTimestamp === "number" && Number.isFinite(parsed.unlockedUntilTimestamp) ? parsed.unlockedUntilTimestamp : null,
     };
   } catch {
-    return createInitialAppState(fallbackLocale);
+    return createInitialAppState(seed);
   }
 }
 

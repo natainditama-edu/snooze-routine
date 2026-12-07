@@ -1,6 +1,29 @@
 export interface TranslationDictionary {
   appName: string;
   languageLabel: string;
+  metadata: {
+    titleDefault: string;
+    titleTemplate: string;
+    shortName: string;
+    applicationName: string;
+    description: string;
+    manifestName: string;
+    manifestDescription: string;
+    keywords: string[];
+    category: string;
+    ogTitle: string;
+    ogDescription: string;
+    ogImageAlt: string;
+    shortcutSleepName: string;
+    shortcutSleepShort: string;
+    shortcutSleepDesc: string;
+    shortcutStatsName: string;
+    shortcutStatsShort: string;
+    shortcutStatsDesc: string;
+    shortcutSettingsName: string;
+    shortcutSettingsShort: string;
+    shortcutSettingsDesc: string;
+  };
   onboarding: {
     title: string;
     subtitle: string;

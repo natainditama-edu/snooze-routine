@@ -10,6 +10,7 @@
   --brand: #5e6ad2;
   --brand-hover: #4e5bbf;
   --brand-active: #4550ad;
+  --brand-stroke: #6e79d6;
   --accent: #8a94f0;
   --text-primary: #f1f1f4;
   --text-secondary: #9ca1ab;
@@ -22,6 +23,7 @@
   --status-warning: #f0c000;
   --status-danger: #ff6e6e;
   --glow-brand: 0 0 24px rgba(94, 106, 210, 0.16);
+  --ring-brand: 0 0 0 2px rgba(94, 106, 210, 0.18);
   --elevation-modal: 0 24px 48px rgba(0, 0, 0, 0.45);
   color-scheme: dark;
 }
@@ -38,6 +40,7 @@
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
   --color-brand-active: var(--brand-active);
+  --color-brand-stroke: var(--brand-stroke);
   --color-accent: var(--accent);
   --color-primary: var(--text-primary);
   --color-secondary: var(--text-secondary);
@@ -50,6 +53,7 @@
   --color-warning: var(--status-warning);
   --color-danger: var(--status-danger);
   --shadow-brand: var(--glow-brand);
+  --shadow-focus: var(--ring-brand);
   --shadow-modal: var(--elevation-modal);
   --font-sans: var(--font-inter);
   --font-mono: var(--font-jetbrains-mono);
@@ -92,6 +96,14 @@
   textarea:disabled,
   [aria-disabled="true"] {
     cursor: not-allowed;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+    border-color: var(--brand);
+    box-shadow: var(--ring-brand);
   }
 
   :focus-visible {
