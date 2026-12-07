@@ -1,13 +1,10 @@
 import type { NextRequest } from "next/server";
-import type { AIValidationRequest, ChallengeType, Locale } from "./types";
+import type { AIValidationRequest, ChallengeType, Locale } from "../types";
+import { isValidLocale } from "./locale-detection";
 
 const ALLOWED_CHALLENGES = new Set<ChallengeType>(["typing_oath", "camera_pose", "mic_humming", "orbit_object", "camera_sway"]);
-
-const ALLOWED_LOCALES = new Set<Locale>(["id", "en", "zh", "es", "ja"]);
-
 const IMAGE_DATA_URL_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const AUDIO_DATA_URL_RE = /^data:audio\/[a-zA-Z0-9.+-]{1,32}(;codecs=[a-zA-Z0-9.,_-]{1,32})?;base64,[A-Za-z0-9+/=]+$/;
-
 const MAX_MEDIA_CHARS = 950_000;
 
 interface RateBucket {
@@ -20,36 +17,40 @@ const MAX_REQUESTS_PER_WINDOW = 25;
 
 const ALLOWED_TUNNEL_HOSTS = new Set<string>(["2977-85-155-79-10.ngrok-free.app"]);
 
-function isTrustedOriginHost(hostname: string, request: NextRequest): boolean {
+function isTrustedHostname(hostname: string, headersList: Headers, fallbackHostname?: string): boolean {
   const lower = hostname.toLowerCase();
   if (ALLOWED_TUNNEL_HOSTS.has(lower) || lower.endsWith(".ngrok-free.app") || lower.endsWith(".ngrok.app")) {
     return true;
   }
 
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim().split(":")[0]?.toLowerCase();
+  const forwardedHost = headersList.get("x-forwarded-host")?.split(",")[0]?.trim().split(":")[0]?.toLowerCase();
   if (forwardedHost && lower === forwardedHost) {
     return true;
   }
 
-  const hostHeader = request.headers.get("host")?.trim().split(":")[0]?.toLowerCase();
+  const hostHeader = headersList.get("host")?.trim().split(":")[0]?.toLowerCase();
   if (hostHeader && lower === hostHeader) {
     return true;
   }
 
-  return lower === request.nextUrl.hostname.toLowerCase();
+  if (fallbackHostname && lower === fallbackHostname.toLowerCase()) {
+    return true;
+  }
+
+  return false;
 }
 
-export function verifySameOriginRequest(request: NextRequest): boolean {
-  const secFetchSite = request.headers.get("sec-fetch-site");
+export function verifySameOriginHeaders(headersList: Headers, fallbackHostname?: string): boolean {
+  const secFetchSite = headersList.get("sec-fetch-site");
   if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
     return false;
   }
 
-  const origin = request.headers.get("origin");
+  const origin = headersList.get("origin");
   if (origin) {
     try {
       const originUrl = new URL(origin);
-      if (!isTrustedOriginHost(originUrl.hostname, request)) {
+      if (!isTrustedHostname(originUrl.hostname, headersList, fallbackHostname)) {
         return false;
       }
     } catch {
@@ -60,13 +61,19 @@ export function verifySameOriginRequest(request: NextRequest): boolean {
   return true;
 }
 
-export function checkRateLimit(request: NextRequest): {
+export function verifySameOriginRequest(request: NextRequest): boolean {
+  return verifySameOriginHeaders(request.headers, request.nextUrl.hostname);
+}
+
+export function extractClientIp(headersList: Headers): string {
+  const forwarded = headersList.get("x-forwarded-for");
+  return forwarded?.split(",")[0]?.trim() || headersList.get("x-real-ip") || "local";
+}
+
+export function checkIpRateLimit(ip: string): {
   allowed: boolean;
   retryAfterSeconds: number;
 } {
-  const forwarded = request.headers.get("x-forwarded-for");
-  const ip = forwarded?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "local";
-
   const now = Date.now();
   const cutoff = now - WINDOW_MS;
   const existing = ipBuckets.get(ip)?.timestamps ?? [];
@@ -91,6 +98,13 @@ export function checkRateLimit(request: NextRequest): {
   }
 
   return { allowed: true, retryAfterSeconds: 0 };
+}
+
+export function checkRateLimit(request: NextRequest): {
+  allowed: boolean;
+  retryAfterSeconds: number;
+} {
+  return checkIpRateLimit(extractClientIp(request.headers));
 }
 
 function sanitizePromptText(input: unknown, maxLen: number): string | undefined {
@@ -123,7 +137,7 @@ export function parseAndValidateAiPayload(raw: unknown): AIValidationRequest | n
     return null;
   }
 
-  const locale: Locale = typeof obj.locale === "string" && ALLOWED_LOCALES.has(obj.locale as Locale) ? (obj.locale as Locale) : "id";
+  const locale: Locale = isValidLocale(obj.locale) ? obj.locale : "id";
 
   const imageBase64 = validateMediaDataUrl(obj.imageBase64, IMAGE_DATA_URL_RE);
   if (obj.imageBase64 !== undefined && !imageBase64) {

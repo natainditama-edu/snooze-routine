@@ -1,8 +1,8 @@
-import type { ChallengeDefinition, DailySleepRecord, Locale, MusicPreset, PersistedAppState, SocialAppId } from "./types";
+import type { Locale, MusicPreset, PersistedAppState, SocialAppId } from "../types";
+import { isValidLocale } from "./locale-detection";
 
 export const STORAGE_KEY = "snooze_routine_state_v3";
 
-const VALID_LOCALES = new Set<Locale>(["id", "en", "zh", "es", "ja"]);
 const VALID_APPS = new Set<SocialAppId>(["tiktok", "instagram", "youtube", "x", "threads", "facebook"]);
 const TIME_HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -51,11 +51,11 @@ export const DEFAULT_MUSIC_PRESETS: MusicPreset[] = [
   },
 ];
 
-export function createInitialAppState(): PersistedAppState {
+export function createInitialAppState(initialLocale: Locale = "id"): PersistedAppState {
   return {
     version: 3,
     onboardingCompleted: false,
-    locale: "id",
+    locale: initialLocale,
     settings: {
       bedtimeStart: "23:00",
       bedtimeEnd: "06:00",
@@ -84,17 +84,17 @@ function sanitizeNonNegInt(val: unknown, fallback = 0, max = 100_000): number {
   return Math.max(0, Math.min(max, Math.floor(val)));
 }
 
-export function loadAppState(): PersistedAppState {
+export function loadAppState(fallbackLocale: Locale = "id"): PersistedAppState {
   if (typeof window === "undefined") {
-    return createInitialAppState();
+    return createInitialAppState(fallbackLocale);
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialAppState();
+    if (!raw) return createInitialAppState(fallbackLocale);
     const parsed = JSON.parse(raw) as Partial<PersistedAppState>;
-    const defaults = createInitialAppState();
+    const defaults = createInitialAppState(fallbackLocale);
 
-    const safeLocale: Locale = typeof parsed.locale === "string" && VALID_LOCALES.has(parsed.locale as Locale) ? (parsed.locale as Locale) : defaults.locale;
+    const safeLocale: Locale = isValidLocale(parsed.locale) ? parsed.locale : defaults.locale;
 
     const rawSettings: Partial<PersistedAppState["settings"]> = parsed.settings ?? {};
     const safeLockedApps = Array.isArray(rawSettings.lockedApps) ? rawSettings.lockedApps.filter((a): a is SocialAppId => VALID_APPS.has(a as SocialAppId)) : [];
@@ -143,7 +143,7 @@ export function loadAppState(): PersistedAppState {
       unlockedUntilTimestamp: typeof parsed.unlockedUntilTimestamp === "number" && Number.isFinite(parsed.unlockedUntilTimestamp) ? parsed.unlockedUntilTimestamp : null,
     };
   } catch {
-    return createInitialAppState();
+    return createInitialAppState(fallbackLocale);
   }
 }
 
@@ -154,84 +154,4 @@ export function saveAppState(state: PersistedAppState): void {
   } catch {
     // Ignore localStorage quota failure
   }
-}
-
-export function getRequiredChallengeCount(bolosCount: number): 3 | 4 | 5 {
-  if (bolosCount <= 0) return 3;
-  if (bolosCount === 1) return 4;
-  return 5;
-}
-
-export function getActiveChallengeSequence(bolosCount: number): ChallengeDefinition[] {
-  const count = getRequiredChallengeCount(bolosCount);
-  const extraSeconds = Math.min(bolosCount * 10, 30);
-
-  const all: ChallengeDefinition[] = [
-    { id: "typing_oath", code: "CH-01", durationSeconds: 0 },
-    { id: "camera_pose", code: "CH-02", durationSeconds: 30 + extraSeconds },
-    { id: "mic_humming", code: "CH-03", durationSeconds: 30 + extraSeconds },
-    { id: "orbit_object", code: "CH-04", durationSeconds: 25 + extraSeconds },
-    { id: "camera_sway", code: "CH-05", durationSeconds: 35 + extraSeconds },
-  ];
-
-  return all.slice(0, count);
-}
-
-export function parseHHMMToMinutes(hhmm: string): number {
-  const [hStr, mStr] = hhmm.split(":");
-  const h = Number(hStr);
-  const m = Number(mStr);
-  if (Number.isNaN(h) || Number.isNaN(m)) return 23 * 60;
-  return h * 60 + m;
-}
-
-export function isTimeInBedtimeWindow(nowMinutes: number, bedtimeStart: string, bedtimeEnd: string): boolean {
-  const start = parseHHMMToMinutes(bedtimeStart);
-  const end = parseHHMMToMinutes(bedtimeEnd);
-  if (start === end) return true;
-  if (start < end) {
-    return nowMinutes >= start && nowMinutes < end;
-  }
-  return nowMinutes >= start || nowMinutes < end;
-}
-
-export function getMinutesUntilBedtime(nowMinutes: number, bedtimeStart: string): number {
-  const start = parseHHMMToMinutes(bedtimeStart);
-  if (nowMinutes <= start) {
-    return start - nowMinutes;
-  }
-  return 24 * 60 - nowMinutes + start;
-}
-
-export function formatLocalDateKey(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-export interface DaySlotSummary {
-  dateKey: string;
-  weekdayShort: string;
-  record: DailySleepRecord | null;
-}
-
-export function buildLast7DaysSlots(records: DailySleepRecord[], referenceTimestamp: number, locale: Locale): DaySlotSummary[] {
-  const baseDate = referenceTimestamp > 0 ? new Date(referenceTimestamp) : new Date(2026, 11, 7);
-  const recordMap = new Map(records.map((r) => [r.date, r]));
-  const intlLocale = locale === "zh" ? "zh-CN" : locale === "ja" ? "ja-JP" : locale === "es" ? "es-ES" : locale === "en" ? "en-US" : "id-ID";
-  const fmt = new Intl.DateTimeFormat(intlLocale, { weekday: "short" });
-
-  const slots: DaySlotSummary[] = [];
-  for (let offset = 6; offset >= 0; offset--) {
-    const d = new Date(baseDate);
-    d.setDate(baseDate.getDate() - offset);
-    const key = formatLocalDateKey(d);
-    slots.push({
-      dateKey: key,
-      weekdayShort: fmt.format(d),
-      record: recordMap.get(key) ?? null,
-    });
-  }
-  return slots;
 }

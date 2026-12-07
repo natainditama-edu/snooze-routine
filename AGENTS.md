@@ -17,8 +17,11 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 <!-- END:nextjs-agent-upgrade -->
 
 <!-- antislop:start -->
+
 ## antislop
+
 For UI, copy, people, mobile layout, code comments, or a pixel clone from a reference, read these installed skill files directly (use these paths even if a same-named global skill exists):
+
 - Core filter, UI, copy, or code comments: `antislop`: `.agents/skills/antislop/SKILL.md`
 - UI / visual: `antislop-ui`: `.agents/skills/antislop-ui/SKILL.md`
 - Copy & text: `antislop-copywriting`: `.agents/skills/antislop-copywriting/SKILL.md`
