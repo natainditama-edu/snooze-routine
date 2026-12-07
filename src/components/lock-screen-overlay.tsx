@@ -1,15 +1,20 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { memo, useCallback, useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n/context";
-import { getRequiredChallengeCount } from "@/lib/storage";
 import type { BrainDumpCategory, BrainDumpItem, MusicPreset, SocialAppId } from "@/lib/types";
-import { BrainDumpSection } from "./BrainDumpSection";
-import { AlertTriangleIcon, LockIcon, SOCIAL_APP_NAMES, SocialAppGlyph } from "./icons";
-import { MusicPlayerSection } from "./MusicPlayerSection";
+import { getRequiredChallengeCount } from "@/lib/utils/sleep-metrics";
+import { SOCIAL_APP_NAMES } from "@/lib/utils/social-apps";
+import { BrainDumpSection } from "./brain-dump-section";
+import { BrandLogoMark } from "./brand-logo-mark";
+import { MusicPlayerSection } from "./music-player-section";
+import { SocialPlatformIcon } from "./social-platform-icon";
+import { SystemVectorIcon } from "./system-vector-icon";
+
+type OverlayTabId = "music" | "notes" | "apps";
 
 interface LockScreenOverlayProps {
-  clockHHMM: string;
+  clockTime: string;
   bedtimeStart: string;
   bedtimeEnd: string;
   bolosCount: number;
@@ -36,8 +41,8 @@ interface LockScreenOverlayProps {
   onCompleteDisciplinedNight: () => void;
 }
 
-export function LockScreenOverlay({
-  clockHHMM,
+export const LockScreenOverlay = memo(function LockScreenOverlay({
+  clockTime,
   bedtimeStart,
   bedtimeEnd,
   bolosCount,
@@ -64,16 +69,53 @@ export function LockScreenOverlay({
   onCompleteDisciplinedNight,
 }: LockScreenOverlayProps) {
   const { t, format } = useI18n();
-  const [innerTab, setInnerTab] = useState<"music" | "notes" | "apps">("music");
-  const requiredChallenges = getRequiredChallengeCount(bolosCount);
+  const [innerTab, setInnerTab] = useState<OverlayTabId>("music");
+
+  const requiredChallenges = useMemo(() => getRequiredChallengeCount(bolosCount), [bolosCount]);
+  const tabs = useMemo<Array<{ id: OverlayTabId; label: string }>>(
+    () => [
+      { id: "music", label: t.lockOverlay.tabMusic },
+      { id: "notes", label: t.lockOverlay.tabNotes },
+      { id: "apps", label: t.lockOverlay.tabApps },
+    ],
+    [t],
+  );
+
+  const emergencyButtonLabel = useMemo(
+    () =>
+      format(t.lockOverlay.emergencyBtn, {
+        count: requiredChallenges,
+      }),
+    [format, requiredChallenges, t],
+  );
+
+  const handleTabClick = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
+    const nextTab = e.currentTarget.dataset.tabId as OverlayTabId | undefined;
+    if (nextTab) setInnerTab(nextTab);
+  }, []);
+
+  const handleAppEmergencyClick = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      const appId = e.currentTarget.dataset.appId as SocialAppId | undefined;
+      if (appId) onRequestEmergencyUnlock(appId);
+    },
+    [onRequestEmergencyUnlock],
+  );
+
+  const handleGeneralEmergencyClick = useCallback(() => {
+    onRequestEmergencyUnlock(null);
+  }, [onRequestEmergencyUnlock]);
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="sleep-lock-heading" className="fixed inset-0 z-40 overflow-y-auto bg-canvas text-primary">
       <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-between px-4 py-6">
         <div className="space-y-4">
           <div className="rounded-xl border border-subtle bg-card p-4 space-y-2">
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="font-mono text-3xl font-semibold tracking-[-0.03em] text-primary">{clockHHMM}</p>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <BrandLogoMark className="h-8 w-8 shrink-0 rounded-md" />
+                <p className="font-mono text-2xl font-semibold tabular-nums tracking-[-0.03em] text-primary sm:text-3xl">{clockTime}</p>
+              </div>
               <span className="font-mono text-xs text-secondary">
                 {bedtimeStart} - {bedtimeEnd}
               </span>
@@ -86,29 +128,24 @@ export function LockScreenOverlay({
 
             {hadEscapeWarning && (
               <div role="alert" className="flex items-start gap-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-xs text-warning">
-                <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
+                <SystemVectorIcon name="alert-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{t.lockOverlay.escapeWarning}</span>
               </div>
             )}
           </div>
 
           <div role="tablist" className="grid grid-cols-3 gap-2 rounded-lg border border-subtle bg-card p-1.5">
-            {(
-              [
-                { id: "music", label: t.lockOverlay.tabMusic },
-                { id: "notes", label: t.lockOverlay.tabNotes },
-                { id: "apps", label: t.lockOverlay.tabApps },
-              ] as const
-            ).map((tab) => {
+            {tabs.map((tab) => {
               const active = innerTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
                   role="tab"
+                  data-tab-id={tab.id}
                   aria-selected={active}
-                  onClick={() => setInnerTab(tab.id)}
-                  className={`min-h-11 rounded-md text-xs font-medium transition-colors duration-100 ${
+                  onClick={handleTabClick}
+                  className={`h-9 rounded-md text-xs font-medium transition-colors duration-100 ${
                     active ? "border border-accent bg-brand/20 text-primary" : "border border-transparent text-secondary hover:text-primary"
                   }`}
                 >
@@ -142,19 +179,20 @@ export function LockScreenOverlay({
           {innerTab === "apps" && (
             <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
               <h2 className="text-base font-semibold text-primary">{t.sleepView.appsTitle}</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {lockedApps.map((appId) => (
                   <button
                     key={appId}
                     type="button"
-                    onClick={() => onRequestEmergencyUnlock(appId)}
-                    className="flex min-h-11 items-center justify-between rounded-lg border border-control-card bg-canvas px-3 py-2 text-left transition-colors duration-100 hover:border-danger active:bg-elevated"
+                    data-app-id={appId}
+                    onClick={handleAppEmergencyClick}
+                    className="flex min-h-10 items-center justify-between rounded-lg border border-control-card bg-canvas px-3 py-2 text-left transition-colors duration-100 hover:border-danger active:bg-elevated"
                   >
                     <span className="flex items-center gap-2 text-sm font-medium text-primary">
-                      <SocialAppGlyph appId={appId} className="h-4 w-4 text-accent" />
+                      <SocialPlatformIcon appId={appId} className="h-4 w-4 text-accent" />
                       <span>{SOCIAL_APP_NAMES[appId]}</span>
                     </span>
-                    <LockIcon className="h-4 w-4 text-danger" />
+                    <SystemVectorIcon name="lock" className="h-4 w-4 text-danger" />
                   </button>
                 ))}
               </div>
@@ -166,22 +204,20 @@ export function LockScreenOverlay({
           <button
             type="button"
             onClick={onCompleteDisciplinedNight}
-            className="min-h-11 w-full rounded-md border border-success bg-success/15 px-4 text-sm font-semibold text-success transition-colors duration-100 hover:bg-success/25"
+            className="min-h-10 w-full rounded-md border border-success bg-success/15 px-4 text-sm font-semibold text-success transition-colors duration-100 hover:bg-success/25"
           >
             {t.lockOverlay.wakeFinishBtn}
           </button>
 
           <button
             type="button"
-            onClick={() => onRequestEmergencyUnlock(null)}
-            className="min-h-11 w-full rounded-md border border-control-card bg-card px-4 text-xs font-medium text-primary transition-colors duration-100 hover:border-danger hover:text-danger"
+            onClick={handleGeneralEmergencyClick}
+            className="min-h-10 w-full rounded-md border border-control-card bg-card px-4 text-xs font-medium text-primary transition-colors duration-100 hover:border-danger hover:text-danger"
           >
-            {format(t.lockOverlay.emergencyBtn, {
-              count: requiredChallenges,
-            })}
+            {emergencyButtonLabel}
           </button>
         </div>
       </div>
     </div>
   );
-}
+});

@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { memo, useCallback, useId, useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n/context";
-import { parseMusicUrl } from "@/lib/music-parser";
 import type { MusicPreset } from "@/lib/types";
-import { CheckIcon, MusicNoteIcon, PlayIcon, PlusIcon, StopIcon, TrashIcon } from "./icons";
+import { parseMusicUrl } from "@/lib/utils/music-player";
+import { formatDurationSeconds } from "@/lib/utils/time-format";
+import { SystemVectorIcon } from "./system-vector-icon";
 
 interface MusicPlayerSectionProps {
   presets: MusicPreset[];
@@ -21,15 +22,9 @@ interface MusicPlayerSectionProps {
   onDeletePreset: (id: string) => void;
 }
 
-const QUICK_TIMER_MINUTES = [15, 30, 45, 60];
+const QUICK_TIMER_MINUTES = [15, 30, 45, 60] as const;
 
-function formatMMSS(totalSec: number): string {
-  const mins = Math.floor(totalSec / 60);
-  const secs = totalSec % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
-
-export function MusicPlayerSection({
+export const MusicPlayerSection = memo(function MusicPlayerSection({
   presets,
   selectedId,
   isPlaying,
@@ -47,85 +42,158 @@ export function MusicPlayerSection({
   const baseId = useId();
   const [durationMinutes, setDurationMinutes] = useState<number>(totalTimerSeconds > 0 ? Math.round(totalTimerSeconds / 60) : 30);
   const [customMinutesStr, setCustomMinutesStr] = useState<string>("");
+
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
   const [customTitle, setCustomTitle] = useState<string>("");
   const [customUrl, setCustomUrl] = useState<string>("");
   const [formError, setFormError] = useState<string>("");
 
-  const activePreset = presets.find((p) => p.id === selectedId) ?? presets[0] ?? null;
-  const parsedEmbed = activePreset ? parseMusicUrl(activePreset.url) : null;
+  const activePreset = useMemo(() => presets.find((p) => p.id === selectedId) ?? presets[0] ?? null, [presets, selectedId]);
+  const parsedEmbed = useMemo(() => (activePreset ? parseMusicUrl(activePreset.url) : null), [activePreset]);
 
-  const handleDurationPill = (mins: number) => {
-    setDurationMinutes(mins);
-    onChangeTimerDuration(mins);
-  };
-
-  const handleApplyCustomMinutes = (e: React.FormEvent) => {
-    e.preventDefault();
-    const num = Number(customMinutesStr);
-    if (!Number.isNaN(num) && num >= 1 && num <= 240) {
-      const rounded = Math.round(num);
-      setDurationMinutes(rounded);
-      onChangeTimerDuration(rounded);
-      setCustomMinutesStr("");
+  const embedHeight = useMemo(() => {
+    if (parsedEmbed?.platform === "spotify") {
+      return parsedEmbed.kind === "playlist" ? 152 : 80;
     }
-  };
+    if (parsedEmbed?.platform === "applemusic") {
+      return parsedEmbed.kind === "playlist" ? 450 : 175;
+    }
+    return 200;
+  }, [parsedEmbed]);
 
-  const handleSaveCustomSource = (e: React.FormEvent) => {
-    e.preventDefault();
+  const timerStatusText = useMemo(
+    () =>
+      isPlaying
+        ? format(t.music.stopsIn, {
+            time: formatDurationSeconds(remainingSeconds),
+          })
+        : `${durationMinutes}m`,
+    [durationMinutes, format, isPlaying, remainingSeconds, t],
+  );
+
+  const handleToggleAddForm = useCallback(() => {
+    setShowAddForm((prev) => !prev);
     setFormError("");
-    const parsed = parseMusicUrl(customUrl);
-    if (!parsed) {
-      setFormError(t.music.invalidUrl);
-      return;
-    }
+  }, []);
 
-    const platformLabel = t.music.platforms[parsed.platform];
-    const kindLabel = parsed.kind === "playlist" ? t.music.kindPlaylist : t.music.kindTrack;
-    const cleanTitle = customTitle.trim() || `${platformLabel} (${kindLabel})`;
-
-    const newPreset: MusicPreset = {
-      id: `custom-${Date.now()}`,
-      title: cleanTitle,
-      platform: parsed.platform,
-      kind: parsed.kind,
-      url: parsed.cleanUrl,
-      defaultDurationMinutes: durationMinutes,
-    };
-
-    onAddPreset(newPreset);
-    onSelectPreset(newPreset.id);
-    setCustomTitle("");
-    setCustomUrl("");
+  const handleCloseAddForm = useCallback(() => {
     setShowAddForm(false);
-  };
+    setFormError("");
+  }, []);
 
-  const embedHeight = parsedEmbed?.platform === "spotify" ? (parsedEmbed.kind === "playlist" ? 152 : 80) : parsedEmbed?.platform === "applemusic" ? (parsedEmbed.kind === "playlist" ? 450 : 175) : 200;
+  const handleDurationPillClick = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      const mins = Number(e.currentTarget.dataset.mins);
+
+      if (!Number.isNaN(mins) && mins > 0) {
+        setDurationMinutes(mins);
+        onChangeTimerDuration(mins);
+      }
+    },
+    [onChangeTimerDuration],
+  );
+
+  const handleCustomMinutesChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setCustomMinutesStr(e.target.value);
+  }, []);
+
+  const handleApplyCustomMinutes = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      const num = Number(customMinutesStr);
+
+      if (!Number.isNaN(num) && num >= 1 && num <= 240) {
+        const rounded = Math.round(num);
+        setDurationMinutes(rounded);
+        onChangeTimerDuration(rounded);
+        setCustomMinutesStr("");
+      }
+    },
+    [customMinutesStr, onChangeTimerDuration],
+  );
+
+  const handleTitleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setCustomTitle(e.target.value);
+  }, []);
+
+  const handleUrlChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setCustomUrl(e.target.value);
+  }, []);
+
+  const handleSaveCustomSource = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      setFormError("");
+
+      const parsed = parseMusicUrl(customUrl);
+      if (!parsed) {
+        setFormError(t.music.invalidUrl);
+        return;
+      }
+
+      const platformLabel = t.music.platforms[parsed.platform];
+      const kindLabel = parsed.kind === "playlist" ? t.music.kindPlaylist : t.music.kindTrack;
+      const cleanTitle = customTitle.trim() || `${platformLabel} (${kindLabel})`;
+
+      const newPreset: MusicPreset = {
+        id: `custom-${Date.now()}`,
+        title: cleanTitle,
+        platform: parsed.platform,
+        kind: parsed.kind,
+        url: parsed.cleanUrl,
+        defaultDurationMinutes: durationMinutes,
+      };
+
+      onAddPreset(newPreset);
+      onSelectPreset(newPreset.id);
+      setCustomTitle("");
+      setCustomUrl("");
+      setShowAddForm(false);
+    },
+    [customTitle, customUrl, durationMinutes, onAddPreset, onSelectPreset, t],
+  );
+
+  const handlePresetSelectClick = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      const presetId = e.currentTarget.dataset.presetId;
+      if (presetId) onSelectPreset(presetId);
+    },
+    [onSelectPreset],
+  );
+
+  const handlePresetDeleteClick = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      const presetId = e.currentTarget.dataset.presetId;
+      if (presetId) onDeletePreset(presetId);
+    },
+    [onDeletePreset],
+  );
+
+  const handleStartClick = useCallback(() => {
+    onStartPlayback(durationMinutes);
+  }, [durationMinutes, onStartPlayback]);
 
   return (
     <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <MusicNoteIcon className="h-4 w-4 text-accent" />
+          <SystemVectorIcon name="music-note" className="h-4 w-4 text-accent" />
           <h2 className="text-base font-semibold tracking-[-0.02em] text-primary">{t.music.title}</h2>
         </div>
 
         <button
           type="button"
           aria-expanded={showAddForm}
-          onClick={() => {
-            setShowAddForm((prev) => !prev);
-            setFormError("");
-          }}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-control-card bg-elevated px-3 text-xs font-medium text-primary transition-colors duration-100 hover:border-primary active:bg-chip"
+          onClick={handleToggleAddForm}
+          className="inline-flex h-8.5 items-center gap-1.5 rounded-md border border-control-card bg-elevated px-2.5 text-xs font-medium text-primary transition-colors duration-100 hover:border-primary active:bg-chip"
         >
-          <PlusIcon className="h-3.5 w-3.5 text-accent" />
+          <SystemVectorIcon name="plus" className="h-3.5 w-3.5 text-accent" />
           <span>{showAddForm ? t.music.cancelBtn : t.music.addBtn}</span>
         </button>
       </div>
 
       {showAddForm && (
-        <form onSubmit={handleSaveCustomSource} className="rounded-lg border border-subtle bg-canvas p-3 space-y-3">
+        <form onSubmit={handleSaveCustomSource} className="rounded-lg border border-subtle bg-canvas p-3 space-y-2.5">
           <div>
             <label htmlFor={`${baseId}-title`} className="block text-xs font-medium text-secondary">
               {t.music.titleLabel}
@@ -135,9 +203,9 @@ export function MusicPlayerSection({
               type="text"
               maxLength={100}
               value={customTitle}
-              onChange={(e) => setCustomTitle(e.target.value)}
+              onChange={handleTitleChange}
               placeholder={t.music.titlePlaceholder}
-              className="mt-1 min-h-11 w-full rounded-md border border-control bg-card px-3 text-sm text-primary placeholder-secondary"
+              className="mt-1 h-9 w-full rounded-md border border-control bg-card px-2.5 py-1 text-sm text-primary placeholder-secondary"
             />
           </div>
 
@@ -151,9 +219,9 @@ export function MusicPlayerSection({
               required
               maxLength={500}
               value={customUrl}
-              onChange={(e) => setCustomUrl(e.target.value)}
+              onChange={handleUrlChange}
               placeholder={t.music.urlPlaceholder}
-              className="mt-1 min-h-11 w-full rounded-md border border-control bg-card px-3 text-sm text-primary placeholder-secondary"
+              className="mt-1 h-9 w-full rounded-md border border-control bg-card px-2.5 py-1 text-sm text-primary placeholder-secondary"
             />
           </div>
 
@@ -164,10 +232,10 @@ export function MusicPlayerSection({
           )}
 
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setShowAddForm(false)} className="min-h-11 rounded-md border border-control px-3 text-xs font-medium text-primary hover:bg-elevated active:bg-chip">
+            <button type="button" onClick={handleCloseAddForm} className="h-9 rounded-md border border-control px-3 text-xs font-medium text-primary hover:bg-elevated active:bg-chip">
               {t.music.cancelBtn}
             </button>
-            <button type="submit" className="min-h-11 rounded-md bg-brand px-4 text-xs font-medium text-on-brand hover:bg-brand-hover active:bg-brand-active">
+            <button type="submit" className="h-9 rounded-md bg-brand px-3.5 text-xs font-medium text-on-brand hover:bg-brand-hover active:bg-brand-active">
               {t.music.saveBtn}
             </button>
           </div>
@@ -177,25 +245,20 @@ export function MusicPlayerSection({
       <div className="rounded-lg border border-subtle bg-canvas p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-medium text-secondary">{t.music.timerLabel}</span>
-          <span className="font-mono text-xs font-medium text-primary">
-            {isPlaying
-              ? format(t.music.stopsIn, {
-                  time: formatMMSS(remainingSeconds),
-                })
-              : `${durationMinutes}m`}
-          </span>
+          <span className="font-mono text-xs font-medium tabular-nums text-primary">{timerStatusText}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {QUICK_TIMER_MINUTES.map((mins) => {
             const active = durationMinutes === mins;
             return (
               <button
                 key={mins}
                 type="button"
+                data-mins={mins}
                 aria-pressed={active}
-                onClick={() => handleDurationPill(mins)}
-                className={`min-h-11 min-w-11 rounded-md px-3 font-mono text-xs font-medium transition-colors duration-100 ${
+                onClick={handleDurationPillClick}
+                className={`h-8.5 min-w-11 rounded-md px-2.5 font-mono text-xs font-medium transition-colors duration-100 ${
                   active ? "border border-accent bg-brand/25 text-primary" : "border border-control bg-card text-secondary hover:text-primary active:bg-chip"
                 }`}
               >
@@ -204,7 +267,7 @@ export function MusicPlayerSection({
             );
           })}
 
-          <form onSubmit={handleApplyCustomMinutes} className="flex items-center gap-2">
+          <form onSubmit={handleApplyCustomMinutes} className="flex items-center gap-1.5">
             <label htmlFor={`${baseId}-mins`} className="sr-only">
               {t.music.customMinLabel}
             </label>
@@ -214,11 +277,11 @@ export function MusicPlayerSection({
               min={1}
               max={240}
               value={customMinutesStr}
-              onChange={(e) => setCustomMinutesStr(e.target.value)}
+              onChange={handleCustomMinutesChange}
               placeholder={t.music.customMinLabel}
-              className="min-h-11 w-20 rounded-md border border-control bg-card px-2.5 font-mono text-xs text-primary placeholder-secondary"
+              className="h-8.5 w-18 rounded-md border border-control bg-card px-2 py-1 font-mono text-xs text-primary placeholder-secondary"
             />
-            <button type="submit" className="min-h-11 rounded-md border border-control bg-elevated px-3 text-xs font-medium text-primary hover:border-primary active:bg-chip">
+            <button type="submit" className="h-8.5 rounded-md border border-control bg-elevated px-2.5 text-xs font-medium text-primary hover:border-primary active:bg-chip">
               {t.music.setBtn}
             </button>
           </form>
@@ -231,7 +294,7 @@ export function MusicPlayerSection({
         )}
       </div>
 
-      <ul className="divide-y divide-subtle rounded-lg border border-subtle bg-canvas overflow-hidden">
+      <ul className="divide-y divide-subtle overflow-hidden rounded-lg border border-subtle bg-canvas">
         {presets.map((preset) => {
           const selected = preset.id === activePreset?.id;
           const isCustom = preset.id.startsWith("custom-");
@@ -241,15 +304,16 @@ export function MusicPlayerSection({
             <li key={preset.id} className="flex items-center">
               <button
                 type="button"
+                data-preset-id={preset.id}
                 aria-pressed={selected}
-                onClick={() => onSelectPreset(preset.id)}
-                className={`flex min-h-11 flex-1 items-center justify-between gap-2 px-3 py-2 text-left transition-colors duration-100 ${
+                onClick={handlePresetSelectClick}
+                className={`flex min-h-10 flex-1 items-center justify-between gap-2 px-3 py-2 text-left transition-colors duration-100 ${
                   selected ? "bg-brand/15 text-primary" : "text-secondary hover:bg-elevated hover:text-primary active:bg-chip"
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-success bg-success text-inverse" : "border-control"}`}>
-                    {selected && <CheckIcon className="h-2.5 w-2.5" />}
+                    {selected && <SystemVectorIcon name="check" className="h-2.5 w-2.5" />}
                   </span>
                   <span className="truncate text-sm font-medium text-primary">{preset.title}</span>
                 </span>
@@ -259,11 +323,12 @@ export function MusicPlayerSection({
               {isCustom && (
                 <button
                   type="button"
+                  data-preset-id={preset.id}
                   aria-label={`${t.music.deleteAria}: ${preset.title}`}
-                  onClick={() => onDeletePreset(preset.id)}
-                  className="flex min-h-11 min-w-11 items-center justify-center text-secondary hover:bg-danger/15 hover:text-danger"
+                  onClick={handlePresetDeleteClick}
+                  className="flex min-h-10 min-w-10 items-center justify-center text-secondary hover:bg-danger/15 hover:text-danger"
                 >
-                  <TrashIcon className="h-4 w-4" />
+                  <SystemVectorIcon name="trash" className="h-4 w-4" />
                 </button>
               )}
             </li>
@@ -276,22 +341,22 @@ export function MusicPlayerSection({
           {!isPlaying ? (
             <button
               type="button"
-              onClick={() => onStartPlayback(durationMinutes)}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand transition-colors duration-100 hover:bg-brand-hover active:bg-brand-active"
+              onClick={handleStartClick}
+              className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand transition-colors duration-100 hover:bg-brand-hover active:bg-brand-active"
             >
-              <PlayIcon className="h-3.5 w-3.5" />
+              <SystemVectorIcon name="play" className="h-3.5 w-3.5" />
               <span>{format(t.music.playBtn, { mins: durationMinutes })}</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={onStopPlayback}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-danger bg-danger/15 px-4 text-sm font-medium text-danger transition-colors duration-100 hover:bg-danger/25 active:bg-danger/30"
+              className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-danger bg-danger/15 px-4 text-sm font-medium text-danger transition-colors duration-100 hover:bg-danger/25 active:bg-danger/30"
             >
-              <StopIcon className="h-3.5 w-3.5" />
+              <SystemVectorIcon name="stop" className="h-3.5 w-3.5" />
               <span>
                 {format(t.music.stopBtn, {
-                  time: formatMMSS(remainingSeconds),
+                  time: formatDurationSeconds(remainingSeconds),
                 })}
               </span>
             </button>
@@ -327,13 +392,14 @@ export function MusicPlayerSection({
                   className="block w-full border-0"
                 />
               )}
+
               <div className="flex items-center justify-between gap-2 border-t border-subtle bg-card px-3 py-1.5">
                 <span className="truncate text-xs text-secondary">{activePreset.title}</span>
                 <a
                   href={activePreset.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-11 shrink-0 items-center rounded-md px-2.5 text-xs font-medium text-accent transition-colors duration-100 hover:text-primary"
+                  className="inline-flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-accent transition-colors duration-100 hover:text-primary"
                 >
                   {format(t.music.openExternalLink, {
                     platform: t.music.platforms[activePreset.platform],
@@ -346,4 +412,4 @@ export function MusicPlayerSection({
       )}
     </section>
   );
-}
+});

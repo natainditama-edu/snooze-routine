@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { validateChallengeOnServer } from "@/lib/ai/validate-action";
 import { useI18n } from "@/lib/i18n/context";
-import { getActiveChallengeSequence } from "@/lib/storage";
 import type { AIValidationRequest, AIValidationResponse, ChallengeDefinition, SocialAppId } from "@/lib/types";
-import { AlertTriangleIcon, CameraIcon, CheckIcon, MicIcon, SOCIAL_APP_NAMES } from "./icons";
+import { captureVideoSnapshot, encodeBlobBase64 } from "@/lib/utils/media-encoding";
+import { getActiveChallengeSequence } from "@/lib/utils/sleep-metrics";
+import { SOCIAL_APP_NAMES } from "@/lib/utils/social-apps";
+import { SystemVectorIcon } from "./system-vector-icon";
 
 interface ChallengeGateModalProps {
   bolosCount: number;
@@ -14,25 +17,13 @@ interface ChallengeGateModalProps {
   onCompletedAllChallenges: (totalCompleted: number) => void;
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error("Failed encoding blob"));
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-}
-
-export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, onGiveUpAndSleep, onCompletedAllChallenges }: ChallengeGateModalProps) {
+export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, onGiveUpAndSleep, onCompletedAllChallenges }: ChallengeGateModalProps) {
   const { locale, t, format } = useI18n();
   const baseId = useId();
-  const sequence: ChallengeDefinition[] = getActiveChallengeSequence(bolosCount);
-  const [stepIndex, setStepIndex] = useState<number>(0);
 
-  const currentChallenge = sequence[stepIndex] ?? sequence[0];
+  const [stepIndex, setStepIndex] = useState<number>(0);
+  const sequence = useMemo<ChallengeDefinition[]>(() => getActiveChallengeSequence(bolosCount), [bolosCount]);
+  const currentChallenge = useMemo(() => sequence[stepIndex] ?? sequence[0], [sequence, stepIndex]);
 
   const [isValidating, setIsValidating] = useState<boolean>(false);
   const [aiResult, setAiResult] = useState<AIValidationResponse | null>(null);
@@ -50,8 +41,8 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
 
   const [cameraStarted, setCameraStarted] = useState<boolean>(false);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
-  const [poseVariantIdx] = useState<number>(() => bolosCount % 3);
-  const [objectVariantIdx] = useState<number>(() => (bolosCount + 1) % 3);
+  const poseVariantIdx = useMemo(() => bolosCount % 3, [bolosCount]);
+  const objectVariantIdx = useMemo(() => (bolosCount + 1) % 3, [bolosCount]);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -63,11 +54,12 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
   const [orbitDone, setOrbitDone] = useState<boolean>(false);
   const [isHoldingOrbit, setIsHoldingOrbit] = useState<boolean>(false);
 
-  const cleanupMediaHandles = () => {
+  const cleanupMediaHandles = useCallback(() => {
     if (intervalRef.current !== null) {
       window.clearInterval(intervalRef.current);
       intervalRef.current = null;
     }
+
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
       try {
         recorderRef.current.stop();
@@ -75,32 +67,34 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
         // Ignore recorder state error on teardown
       }
     }
+
     recorderRef.current = null;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((tr) => tr.stop());
       streamRef.current = null;
     }
+
     if (audioCtxRef.current) {
       audioCtxRef.current.close().catch(() => undefined);
       audioCtxRef.current = null;
     }
-    prevPixelsRef.current = null;
-  };
 
-  const stopAllMedia = () => {
+    prevPixelsRef.current = null;
+  }, []);
+
+  const stopAllMedia = useCallback(() => {
     cleanupMediaHandles();
     setCameraStarted(false);
     setMicStarted(false);
     setIsHoldingOrbit(false);
-  };
+  }, [cleanupMediaHandles]);
 
   useEffect(() => {
     return () => {
       cleanupMediaHandles();
     };
-  }, []);
+  }, [cleanupMediaHandles]);
 
-  // Pressing Escape cancels the unlock attempt and keeps Sleep Mode locked.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -108,11 +102,12 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
         onGiveUpAndSleep(stepIndex + 1);
       }
     };
+
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onGiveUpAndSleep, stepIndex]);
+  }, [cleanupMediaHandles, onGiveUpAndSleep, stepIndex]);
 
-  const resetCurrentStepState = () => {
+  const resetCurrentStepState = useCallback(() => {
     stopAllMedia();
     setAiResult(null);
     setSensorWarning("");
@@ -124,203 +119,230 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
     setReasonText("");
     setTypoNotice("");
     midFrameRef.current = undefined;
-  };
+  }, [stopAllMedia]);
 
-  const submitAiValidation = async (payload: Omit<AIValidationRequest, "locale">) => {
-    setIsValidating(true);
-    setSensorWarning("");
-    try {
-      const res = await fetch("/api/ai/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+  const submitAiValidation = useCallback(
+    async (payload: Omit<AIValidationRequest, "locale">) => {
+      setIsValidating(true);
+      setSensorWarning("");
+
+      try {
+        const envelope = await validateChallengeOnServer({
           ...payload,
           locale,
-        } satisfies AIValidationRequest),
-      });
-      const data = (await res.json()) as AIValidationResponse;
-      setAiResult(data);
-    } catch {
-      setAiResult({
-        passed: false,
-        confidence: 0,
-        feedback: t.challenges.retryBtn,
-        providerUsed: "network-error",
-        rotatedCount: 0,
-        traces: [],
-      });
-    } finally {
-      setIsValidating(false);
-    }
-  };
+        });
+
+        if (envelope.success) {
+          setAiResult(envelope.data);
+        } else {
+          setAiResult({
+            passed: false,
+            confidence: 0,
+            feedback: envelope.message,
+            providerUsed: envelope.code,
+            rotatedCount: 0,
+            traces: [],
+          });
+        }
+      } catch {
+        setAiResult({
+          passed: false,
+          confidence: 0,
+          feedback: t.challenges.retryBtn,
+          providerUsed: "network-error",
+          rotatedCount: 0,
+          traces: [],
+        });
+      } finally {
+        setIsValidating(false);
+      }
+    },
+    [locale, t],
+  );
 
   const targetOath = t.challenges.items.typing_oath.oathText;
-  const oathMatched = typedOath === targetOath;
-  const isCjkLocale = locale === "zh" || locale === "ja";
-  const reasonWords = reasonText
-    .trim()
-    .split(/\s+/)
-    .filter((w) => w.length >= 2);
-  const reasonReady = isCjkLocale ? reasonText.trim().length >= 24 : reasonWords.length >= 12 && reasonText.trim().length >= 24;
+  const oathMatched = useMemo(() => typedOath === targetOath, [targetOath, typedOath]);
+  const isCjkLocale = useMemo(() => locale === "zh" || locale === "ja", [locale]);
 
-  const handleOathChange = (val: string) => {
-    if (targetOath.startsWith(val)) {
-      setTypedOath(val);
-      setTypoNotice("");
-    } else {
-      setTypedOath("");
-      setTypoNotice(t.challenges.items.typing_oath.typoReset);
-    }
-  };
+  // prettier-ignore
+  const reasonWords = useMemo(() => reasonText.trim().split(/\s+/).filter((w) => w.length >= 2), [reasonText]);
+  const reasonReady = useMemo(() => (isCjkLocale ? reasonText.trim().length >= 24 : reasonWords.length >= 12 && reasonText.trim().length >= 24), [isCjkLocale, reasonText, reasonWords.length]);
 
-  const handleValidateTyping = (e: React.FormEvent) => {
-    e.preventDefault();
-    void submitAiValidation({
-      challengeType: "typing_oath",
-      userText: reasonText,
-      sensorMetrics: {
-        durationCompleted: 1,
-        exactOathMatched: oathMatched,
-      },
-    });
-  };
+  const handleOathInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const val = e.target.value;
 
-  const captureVideoSnapshot = (): string | undefined => {
-    const video = videoRef.current;
-    if (!video || video.videoWidth === 0) return undefined;
-    const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = 240;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return undefined;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.72);
-  };
+      if (targetOath.startsWith(val)) {
+        setTypedOath(val);
+        setTypoNotice("");
+      } else {
+        setTypedOath("");
+        setTypoNotice(t.challenges.items.typing_oath.typoReset);
+      }
+    },
+    [t, targetOath],
+  );
 
-  const startCameraChallenge = async (mode: "pose" | "sway" | "object") => {
-    stopAllMedia();
-    setAiResult(null);
-    setSensorWarning("");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: mode === "object" ? { ideal: "environment" } : "user",
-          width: { ideal: 320 },
-          height: { ideal: 240 },
+  const handleReasonInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setReasonText(e.target.value);
+  }, []);
+
+  const handleBlockPaste = useCallback(
+    (e: React.ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      e.preventDefault();
+      setTypoNotice(t.challenges.items.typing_oath.pasteBlocked);
+    },
+    [t],
+  );
+
+  const handleValidateTyping = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+
+      void submitAiValidation({
+        challengeType: "typing_oath",
+        userText: reasonText,
+        sensorMetrics: {
+          durationCompleted: 1,
+          exactOathMatched: oathMatched,
         },
-        audio: false,
       });
-      streamRef.current = stream;
-      setCameraStarted(true);
+    },
+    [oathMatched, reasonText, submitAiValidation],
+  );
 
-      window.setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => undefined);
-        }
-      }, 60);
+  const startCameraChallenge = useCallback(
+    async (mode: "pose" | "sway" | "object") => {
+      stopAllMedia();
+      setAiResult(null);
+      setSensorWarning("");
 
-      if (mode === "object") return;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: mode === "object" ? { ideal: "environment" } : "user",
+            width: { ideal: 320 },
+            height: { ideal: 240 },
+          },
+          audio: false,
+        });
 
-      const targetSec = currentChallenge.durationSeconds;
-      let accumulatedMs = 0;
-      let validTicks = 0;
-      let totalTicks = 0;
-      const sampleCanvas = document.createElement("canvas");
-      sampleCanvas.width = 48;
-      sampleCanvas.height = 36;
-      const sampleCtx = sampleCanvas.getContext("2d");
+        streamRef.current = stream;
+        setCameraStarted(true);
 
-      intervalRef.current = window.setInterval(() => {
-        const video = videoRef.current;
-        if (!video || !sampleCtx || video.readyState < 2) return;
-
-        sampleCtx.drawImage(video, 0, 0, 48, 36);
-        const frame = sampleCtx.getImageData(0, 0, 48, 36).data;
-
-        let lumaSum = 0;
-        let diffSum = 0;
-        const prev = prevPixelsRef.current;
-        const pixelCount = 48 * 36;
-
-        for (let i = 0; i < frame.length; i += 4) {
-          const luma = 0.299 * frame[i] + 0.587 * frame[i + 1] + 0.114 * frame[i + 2];
-          lumaSum += luma;
-          if (prev) {
-            const prevLuma = 0.299 * prev[i] + 0.587 * prev[i + 1] + 0.114 * prev[i + 2];
-            if (Math.abs(luma - prevLuma) > 22) diffSum += 1;
+        window.setTimeout(() => {
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+            videoRef.current.play().catch(() => undefined);
           }
-        }
-        prevPixelsRef.current = new Uint8ClampedArray(frame);
+        }, 60);
 
-        const avgLuma = lumaSum / pixelCount;
-        const motionRatio = prev ? diffSum / pixelCount : 0.05;
-        totalTicks += 1;
+        if (mode === "object") return;
+        const targetSec = currentChallenge.durationSeconds;
+        let accumulatedMs = 0;
+        let validTicks = 0;
+        let totalTicks = 0;
 
-        if (avgLuma < 12) {
-          setSensorWarning(t.challenges.items.camera_pose.darkWarn);
-          return;
-        }
+        const sampleCanvas = document.createElement("canvas");
+        sampleCanvas.width = 48;
+        sampleCanvas.height = 36;
+        const sampleCtx = sampleCanvas.getContext("2d");
 
-        if (mode === "pose") {
-          if (motionRatio > 0.22) {
-            setSensorWarning(t.challenges.items.camera_pose.motionWarn);
+        intervalRef.current = window.setInterval(() => {
+          const video = videoRef.current;
+          if (!video || !sampleCtx || video.readyState < 2) return;
+
+          sampleCtx.drawImage(video, 0, 0, 48, 36);
+          const frame = sampleCtx.getImageData(0, 0, 48, 36).data;
+
+          let lumaSum = 0;
+          let diffSum = 0;
+          const prev = prevPixelsRef.current;
+          const pixelCount = 48 * 36;
+
+          for (let i = 0; i < frame.length; i += 4) {
+            const luma = 0.299 * frame[i] + 0.587 * frame[i + 1] + 0.114 * frame[i + 2];
+            lumaSum += luma;
+
+            if (prev) {
+              const prevLuma = 0.299 * prev[i] + 0.587 * prev[i + 1] + 0.114 * prev[i + 2];
+              if (Math.abs(luma - prevLuma) > 22) diffSum += 1;
+            }
+          }
+
+          prevPixelsRef.current = new Uint8ClampedArray(frame);
+          const avgLuma = lumaSum / pixelCount;
+          const motionRatio = prev ? diffSum / pixelCount : 0.05;
+          totalTicks += 1;
+
+          if (avgLuma < 12) {
+            setSensorWarning(t.challenges.items.camera_pose.darkWarn);
             return;
           }
-          setSensorWarning("");
-          validTicks += 1;
-          accumulatedMs += 250;
-        } else {
-          if (motionRatio < 0.025) {
-            setSensorWarning(t.challenges.items.camera_sway.stillWarn);
-            return;
-          }
-          setSensorWarning("");
-          validTicks += 1;
-          accumulatedMs += 250;
-
-          if (!midFrameRef.current && accumulatedMs >= (targetSec * 1000) / 2) {
-            midFrameRef.current = captureVideoSnapshot();
-          }
-        }
-
-        const secDone = Math.min(targetSec, Math.floor(accumulatedMs / 1000));
-        setElapsedSeconds(secDone);
-
-        if (accumulatedMs >= targetSec * 1000) {
-          const snapshot = captureVideoSnapshot();
-          const ratio = totalTicks > 0 ? validTicks / totalTicks : 0.85;
-          stopAllMedia();
 
           if (mode === "pose") {
-            void submitAiValidation({
-              challengeType: "camera_pose",
-              targetPrompt: t.challenges.items.camera_pose.poses[poseVariantIdx],
-              imageBase64: snapshot,
-              sensorMetrics: {
-                durationCompleted: targetSec,
-                stabilityScore: Number(ratio.toFixed(2)),
-              },
-            });
-          } else {
-            void submitAiValidation({
-              challengeType: "camera_sway",
-              imageBase64: snapshot,
-              secondaryImageBase64: midFrameRef.current,
-              sensorMetrics: {
-                durationCompleted: targetSec,
-                motionScore: Number(ratio.toFixed(2)),
-              },
-            });
-          }
-        }
-      }, 250);
-    } catch {
-      setSensorWarning(t.challenges.cameraDenied);
-    }
-  };
+            if (motionRatio > 0.22) {
+              setSensorWarning(t.challenges.items.camera_pose.motionWarn);
+              return;
+            }
 
-  const startMicHummingChallenge = async () => {
+            setSensorWarning("");
+            validTicks += 1;
+            accumulatedMs += 250;
+          } else {
+            if (motionRatio < 0.025) {
+              setSensorWarning(t.challenges.items.camera_sway.stillWarn);
+              return;
+            }
+
+            setSensorWarning("");
+            validTicks += 1;
+            accumulatedMs += 250;
+
+            if (!midFrameRef.current && accumulatedMs >= (targetSec * 1000) / 2) {
+              midFrameRef.current = captureVideoSnapshot(videoRef.current);
+            }
+          }
+
+          const secDone = Math.min(targetSec, Math.floor(accumulatedMs / 1000));
+          setElapsedSeconds(secDone);
+
+          if (accumulatedMs >= targetSec * 1000) {
+            const snapshot = captureVideoSnapshot(videoRef.current);
+            const ratio = totalTicks > 0 ? validTicks / totalTicks : 0.85;
+            stopAllMedia();
+
+            if (mode === "pose") {
+              void submitAiValidation({
+                challengeType: "camera_pose",
+                targetPrompt: t.challenges.items.camera_pose.poses[poseVariantIdx],
+                imageBase64: snapshot,
+                sensorMetrics: {
+                  durationCompleted: targetSec,
+                  stabilityScore: Number(ratio.toFixed(2)),
+                },
+              });
+            } else {
+              void submitAiValidation({
+                challengeType: "camera_sway",
+                imageBase64: snapshot,
+                secondaryImageBase64: midFrameRef.current,
+                sensorMetrics: {
+                  durationCompleted: targetSec,
+                  motionScore: Number(ratio.toFixed(2)),
+                },
+              });
+            }
+          }
+        }, 250);
+      } catch {
+        setSensorWarning(t.challenges.cameraDenied);
+      }
+    },
+    [currentChallenge.durationSeconds, poseVariantIdx, stopAllMedia, submitAiValidation, t],
+  );
+
+  const startMicHummingChallenge = useCallback(async () => {
     stopAllMedia();
     setAiResult(null);
     setSensorWarning("");
@@ -331,6 +353,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
         audio: true,
         video: false,
       });
+
       streamRef.current = stream;
       setMicStarted(true);
 
@@ -351,6 +374,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
               audioChunksRef.current.push(ev.data);
             }
           };
+
           rec.start(1000);
           recorderRef.current = rec;
         } catch {
@@ -367,10 +391,12 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
       intervalRef.current = window.setInterval(() => {
         analyser.getByteTimeDomainData(dataArray);
         let sumSq = 0;
+
         for (let i = 0; i < dataArray.length; i++) {
           const norm = (dataArray[i] - 128) / 128;
           sumSq += norm * norm;
         }
+
         const rms = Math.sqrt(sumSq / dataArray.length);
         const scaledLevel = Math.min(100, Math.round(rms * 320));
         setLiveVolumeLevel(scaledLevel);
@@ -380,6 +406,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
           setSensorWarning(t.challenges.items.mic_humming.quietWarn);
           return;
         }
+
         if (scaledLevel > 78) {
           setSensorWarning(t.challenges.items.mic_humming.loudWarn);
           return;
@@ -399,16 +426,18 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
 
           void (async () => {
             let audioB64: string | undefined;
+
             if (chunks.length > 0) {
               try {
                 const clip = new Blob(chunks, { type: mime });
                 if (clip.size < 220_000) {
-                  audioB64 = await blobToBase64(clip);
+                  audioB64 = await encodeBlobBase64(clip);
                 }
               } catch {
                 audioB64 = undefined;
               }
             }
+
             await submitAiValidation({
               challengeType: "mic_humming",
               audioBase64: audioB64,
@@ -424,7 +453,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
     } catch {
       setSensorWarning(t.challenges.micDenied);
     }
-  };
+  }, [currentChallenge.durationSeconds, stopAllMedia, submitAiValidation, t]);
 
   useEffect(() => {
     if (!isHoldingOrbit || orbitDone) return;
@@ -434,6 +463,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
     const timer = window.setInterval(() => {
       setOrbitProgress((prev) => {
         const next = prev + stepPercent;
+
         if (next >= 100) {
           window.clearInterval(timer);
           setIsHoldingOrbit(false);
@@ -441,6 +471,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
           setSensorWarning("");
           return 100;
         }
+
         return next;
       });
     }, 100);
@@ -448,17 +479,23 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
     return () => window.clearInterval(timer);
   }, [isHoldingOrbit, orbitDone, currentChallenge.durationSeconds]);
 
-  const handleReleaseOrbitEarly = () => {
+  const handleHoldPointerDown = useCallback(() => {
+    setSensorWarning("");
+    setIsHoldingOrbit(true);
+  }, []);
+
+  const handleReleaseOrbitEarly = useCallback(() => {
     if (!orbitDone && isHoldingOrbit) {
       setIsHoldingOrbit(false);
       setOrbitProgress(0);
       setSensorWarning(t.challenges.items.orbit_object.releasedWarn);
     }
-  };
+  }, [isHoldingOrbit, orbitDone, t]);
 
-  const handleCaptureObjectPhoto = () => {
-    const snap = captureVideoSnapshot();
+  const handleCaptureObjectPhoto = useCallback(() => {
+    const snap = captureVideoSnapshot(videoRef.current);
     const targetObj = t.challenges.items.orbit_object.objects[objectVariantIdx];
+
     stopAllMedia();
     void submitAiValidation({
       challengeType: "orbit_object",
@@ -468,9 +505,25 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
         durationCompleted: currentChallenge.durationSeconds,
       },
     });
-  };
+  }, [currentChallenge.durationSeconds, objectVariantIdx, stopAllMedia, submitAiValidation, t]);
 
-  const handleAdvanceStep = () => {
+  const handleStartPoseCamera = useCallback(() => {
+    void startCameraChallenge("pose");
+  }, [startCameraChallenge]);
+
+  const handleStartObjectCamera = useCallback(() => {
+    void startCameraChallenge("object");
+  }, [startCameraChallenge]);
+
+  const handleStartSwayCamera = useCallback(() => {
+    void startCameraChallenge("sway");
+  }, [startCameraChallenge]);
+
+  const handleStartMicClick = useCallback(() => {
+    void startMicHummingChallenge();
+  }, [startMicHummingChallenge]);
+
+  const handleAdvanceStep = useCallback(() => {
     if (stepIndex + 1 < sequence.length) {
       resetCurrentStepState();
       setStepIndex((prev) => prev + 1);
@@ -478,24 +531,43 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
       stopAllMedia();
       onCompletedAllChallenges(sequence.length);
     }
-  };
+  }, [onCompletedAllChallenges, resetCurrentStepState, sequence.length, stepIndex, stopAllMedia]);
 
-  const appSuffix = targetApp ? `: ${SOCIAL_APP_NAMES[targetApp]}` : "";
+  const handleCancelToSleep = useCallback(() => {
+    stopAllMedia();
+    onGiveUpAndSleep(stepIndex + 1);
+  }, [onGiveUpAndSleep, stepIndex, stopAllMedia]);
+
+  const appSuffix = useMemo(() => (targetApp ? `: ${SOCIAL_APP_NAMES[targetApp]}` : ""), [targetApp]);
+  const modalTitleLabel = useMemo(() => `${format(t.challenges.title, { total: sequence.length })}${appSuffix}`, [appSuffix, format, sequence.length, t]);
+
+  const stepOfLabel = useMemo(
+    () =>
+      format(t.challenges.stepOf, {
+        current: stepIndex + 1,
+        total: sequence.length,
+      }),
+    [format, sequence.length, stepIndex, t],
+  );
+
+  const advanceButtonLabel = useMemo(
+    () =>
+      stepIndex + 1 < sequence.length
+        ? t.challenges.nextBtn
+        : format(t.challenges.unlockNowBtn, {
+            minutes: unlockGrantMinutes,
+          }),
+    [format, sequence.length, stepIndex, t, unlockGrantMinutes],
+  );
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby={`${baseId}-modal-title`} className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-xs">
       <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-subtle bg-elevated p-4 shadow-modal space-y-4">
         <div className="flex items-baseline justify-between gap-2">
           <h2 id={`${baseId}-modal-title`} className="text-lg font-semibold tracking-[-0.02em] text-primary">
-            {format(t.challenges.title, { total: sequence.length })}
-            {appSuffix}
+            {modalTitleLabel}
           </h2>
-          <span className="shrink-0 font-mono text-xs font-medium text-warning">
-            {format(t.challenges.stepOf, {
-              current: stepIndex + 1,
-              total: sequence.length,
-            })}
-          </span>
+          <span className="shrink-0 font-mono text-xs font-medium text-warning">{stepOfLabel}</span>
         </div>
 
         <div className="grid grid-cols-5 gap-1.5">
@@ -510,7 +582,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-xs text-secondary">{currentChallenge.code}</span>
             {currentChallenge.durationSeconds > 0 && (
-              <span className="rounded-sm bg-chip px-2 py-0.5 font-mono text-xs text-primary">
+              <span className="rounded-sm bg-chip px-2 py-0.5 font-mono text-xs tabular-nums text-primary">
                 {elapsedSeconds}s / {currentChallenge.durationSeconds}s
               </span>
             )}
@@ -520,7 +592,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
             <form onSubmit={handleValidateTyping} className="space-y-3">
               <h3 className="text-sm font-semibold text-primary">{t.challenges.items.typing_oath.title}</h3>
 
-              <p className="rounded-md border border-subtle bg-card p-3 text-xs leading-relaxed select-none">
+              <p className="select-none rounded-md border border-subtle bg-card p-3 text-xs leading-relaxed">
                 <span className="text-success">{targetOath.slice(0, typedOath.length)}</span>
                 <span className="text-secondary">{targetOath.slice(typedOath.length)}</span>
               </p>
@@ -533,14 +605,11 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                   id={`${baseId}-oath`}
                   type="text"
                   value={typedOath}
-                  onChange={(e) => handleOathChange(e.target.value)}
-                  onPaste={(e) => {
-                    e.preventDefault();
-                    setTypoNotice(t.challenges.items.typing_oath.pasteBlocked);
-                  }}
+                  onChange={handleOathInputChange}
+                  onPaste={handleBlockPaste}
                   disabled={isValidating || Boolean(aiResult?.passed)}
                   placeholder={t.challenges.items.typing_oath.oathPlaceholder}
-                  className="mt-1 min-h-11 w-full rounded-md border border-control bg-card px-3 text-sm text-primary placeholder-secondary"
+                  className="mt-1 h-9 w-full rounded-md border border-control bg-card px-2.5 py-1 text-sm text-primary placeholder-secondary"
                 />
                 {typoNotice && (
                   <p role="alert" className="mt-1 text-xs text-danger">
@@ -561,14 +630,11 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                   rows={2}
                   maxLength={600}
                   value={reasonText}
-                  onChange={(e) => setReasonText(e.target.value)}
-                  onPaste={(e) => {
-                    e.preventDefault();
-                    setTypoNotice(t.challenges.items.typing_oath.pasteBlocked);
-                  }}
+                  onChange={handleReasonInputChange}
+                  onPaste={handleBlockPaste}
                   disabled={!oathMatched || isValidating || Boolean(aiResult?.passed)}
                   placeholder={t.challenges.items.typing_oath.reasonPlaceholder}
-                  className="mt-1 w-full rounded-md border border-control bg-card p-3 text-sm text-primary placeholder-secondary disabled:opacity-50"
+                  className="mt-1 w-full rounded-md border border-control bg-card px-2.5 py-1.5 text-sm text-primary placeholder-secondary disabled:opacity-50"
                 />
               </div>
 
@@ -576,7 +642,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                 <button
                   type="submit"
                   disabled={!oathMatched || !reasonReady || isValidating}
-                  className="min-h-11 w-full rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover disabled:opacity-45"
+                  className="min-h-10 w-full rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover disabled:opacity-45"
                 >
                   {t.challenges.items.typing_oath.submitBtn}
                 </button>
@@ -587,7 +653,6 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
           {currentChallenge.id === "camera_pose" && (
             <div className="space-y-3">
               <h3 className="text-sm font-semibold text-primary">{t.challenges.items.camera_pose.title}</h3>
-
               <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{t.challenges.items.camera_pose.poses[poseVariantIdx]}</p>
 
               {cameraStarted && (
@@ -599,10 +664,10 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
               {!cameraStarted && !aiResult?.passed && !isValidating && (
                 <button
                   type="button"
-                  onClick={() => void startCameraChallenge("pose")}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
+                  onClick={handleStartPoseCamera}
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
                 >
-                  <CameraIcon className="h-4 w-4" />
+                  <SystemVectorIcon name="camera" className="h-4 w-4" />
                   <span>{t.challenges.items.camera_pose.startBtn}</span>
                 </button>
               )}
@@ -622,8 +687,9 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                     <span className="text-success">{t.challenges.items.mic_humming.bandLabel}</span>
                     <span>100%</span>
                   </div>
+
                   <div className="relative h-3 w-full overflow-hidden rounded-full bg-canvas">
-                    <div className="absolute top-0 bottom-0 border-x border-success/50 bg-success/15" style={{ left: "6%", width: "72%" }} />
+                    <div className="absolute bottom-0 top-0 border-x border-success/50 bg-success/15" style={{ left: "6%", width: "72%" }} />
                     <div className={`h-full transition-all duration-75 ${liveVolumeLevel >= 6 && liveVolumeLevel <= 78 ? "bg-success" : "bg-warning"}`} style={{ width: `${liveVolumeLevel}%` }} />
                   </div>
                   {!sensorWarning && <p className="text-center text-xs text-success">{t.challenges.items.mic_humming.steadyOk}</p>}
@@ -633,10 +699,10 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
               {!micStarted && !aiResult?.passed && !isValidating && (
                 <button
                   type="button"
-                  onClick={() => void startMicHummingChallenge()}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
+                  onClick={handleStartMicClick}
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
                 >
-                  <MicIcon className="h-4 w-4" />
+                  <SystemVectorIcon name="mic" className="h-4 w-4" />
                   <span>{t.challenges.items.mic_humming.startBtn}</span>
                 </button>
               )}
@@ -653,16 +719,14 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                   <div className="h-2 w-full overflow-hidden rounded-full bg-card">
                     <div className="h-full bg-brand transition-all duration-100" style={{ width: `${orbitProgress}%` }} />
                   </div>
+
                   <button
                     type="button"
-                    onPointerDown={() => {
-                      setSensorWarning("");
-                      setIsHoldingOrbit(true);
-                    }}
+                    onPointerDown={handleHoldPointerDown}
                     onPointerUp={handleReleaseOrbitEarly}
                     onPointerLeave={handleReleaseOrbitEarly}
                     onPointerCancel={handleReleaseOrbitEarly}
-                    className={`h-12 w-full select-none rounded-lg border font-mono text-xs font-semibold transition-colors duration-100 ${
+                    className={`h-11 w-full select-none rounded-lg border font-mono text-xs font-semibold transition-colors duration-100 ${
                       isHoldingOrbit ? "border-accent bg-brand/25 text-primary" : "border-control bg-card text-primary"
                     }`}
                   >
@@ -679,10 +743,10 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                   {!cameraStarted && !aiResult?.passed && !isValidating && (
                     <button
                       type="button"
-                      onClick={() => void startCameraChallenge("object")}
-                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
+                      onClick={handleStartObjectCamera}
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
                     >
-                      <CameraIcon className="h-4 w-4" />
+                      <SystemVectorIcon name="camera" className="h-4 w-4" />
                       <span>{t.challenges.items.orbit_object.startCamBtn}</span>
                     </button>
                   )}
@@ -692,7 +756,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
                       <div className="aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">
                         <video ref={videoRef} width={320} height={240} playsInline muted className="h-full w-full object-cover" />
                       </div>
-                      <button type="button" onClick={handleCaptureObjectPhoto} className="min-h-11 w-full rounded-md bg-success px-4 text-sm font-semibold text-inverse">
+                      <button type="button" onClick={handleCaptureObjectPhoto} className="min-h-10 w-full rounded-md bg-success px-4 text-sm font-semibold text-inverse">
                         {t.challenges.items.orbit_object.snapBtn}
                       </button>
                     </div>
@@ -715,10 +779,10 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
               {!cameraStarted && !aiResult?.passed && !isValidating && (
                 <button
                   type="button"
-                  onClick={() => void startCameraChallenge("sway")}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
+                  onClick={handleStartSwayCamera}
+                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
                 >
-                  <CameraIcon className="h-4 w-4" />
+                  <SystemVectorIcon name="camera" className="h-4 w-4" />
                   <span>{t.challenges.items.camera_sway.startBtn}</span>
                 </button>
               )}
@@ -729,7 +793,7 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
 
           {sensorWarning && (
             <div role="alert" className="flex items-start gap-2 rounded-md border border-warning bg-warning/10 p-2.5 text-xs text-warning">
-              <AlertTriangleIcon className="mt-0.5 h-4 w-4 shrink-0" />
+              <SystemVectorIcon name="alert-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{sensorWarning}</span>
             </div>
           )}
@@ -743,20 +807,16 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
           {aiResult && !isValidating && (
             <div role={aiResult.passed ? "status" : "alert"} className={`rounded-lg border p-3 space-y-2.5 ${aiResult.passed ? "border-success bg-success/10" : "border-danger bg-danger/10"}`}>
               <p className={`flex items-center gap-1.5 text-xs font-semibold ${aiResult.passed ? "text-success" : "text-danger"}`}>
-                {aiResult.passed && <CheckIcon className="h-3.5 w-3.5" />}
+                {aiResult.passed && <SystemVectorIcon name="check" className="h-3.5 w-3.5" />}
                 <span>{aiResult.feedback}</span>
               </p>
 
               {aiResult.passed ? (
-                <button type="button" onClick={handleAdvanceStep} className="min-h-11 w-full rounded-md bg-success px-4 text-sm font-semibold text-inverse hover:opacity-95">
-                  {stepIndex + 1 < sequence.length
-                    ? t.challenges.nextBtn
-                    : format(t.challenges.unlockNowBtn, {
-                        minutes: unlockGrantMinutes,
-                      })}
+                <button type="button" onClick={handleAdvanceStep} className="min-h-10 w-full rounded-md bg-success px-4 text-sm font-semibold text-inverse hover:opacity-95">
+                  {advanceButtonLabel}
                 </button>
               ) : (
-                <button type="button" onClick={resetCurrentStepState} className="min-h-11 w-full rounded-md border border-danger bg-card px-4 text-xs font-medium text-primary hover:bg-chip">
+                <button type="button" onClick={resetCurrentStepState} className="min-h-10 w-full rounded-md border border-danger bg-card px-4 text-xs font-medium text-primary hover:bg-chip">
                   {t.challenges.retryBtn}
                 </button>
               )}
@@ -766,15 +826,12 @@ export function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, 
 
         <button
           type="button"
-          onClick={() => {
-            stopAllMedia();
-            onGiveUpAndSleep(stepIndex + 1);
-          }}
-          className="min-h-11 w-full rounded-md border border-success bg-success/15 px-4 text-sm font-semibold text-success transition-colors duration-100 hover:bg-success/25"
+          onClick={handleCancelToSleep}
+          className="min-h-10 w-full rounded-md border border-success bg-success/15 px-4 text-sm font-semibold text-success transition-colors duration-100 hover:bg-success/25"
         >
           {t.challenges.cancelToSleepBtn}
         </button>
       </div>
     </div>
   );
-}
+});

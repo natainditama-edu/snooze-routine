@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { memo, useCallback, useId, useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n/context";
 import type { BrainDumpCategory, BrainDumpItem } from "@/lib/types";
-import { CheckIcon, PlusIcon, TrashIcon } from "./icons";
+import { SystemVectorIcon } from "./system-vector-icon";
 
 interface BrainDumpSectionProps {
   items: BrainDumpItem[];
@@ -13,30 +13,67 @@ interface BrainDumpSectionProps {
   onClearCompleted: () => void;
 }
 
-const CATEGORIES: BrainDumpCategory[] = ["work", "campus", "tomorrow", "personal"];
+const CATEGORIES: readonly BrainDumpCategory[] = ["work", "campus", "tomorrow", "personal"];
 
-export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem, onClearCompleted }: BrainDumpSectionProps) {
+export const BrainDumpSection = memo(function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem, onClearCompleted }: BrainDumpSectionProps) {
   const { t } = useI18n();
   const baseId = useId();
+
   const [text, setText] = useState<string>("");
   const [category, setCategory] = useState<BrainDumpCategory>("work");
+  const doneCount = useMemo(() => items.filter((item) => item.done).length, [items]);
 
-  const doneCount = items.filter((i) => i.done).length;
+  const categoryOptions = useMemo(
+    () =>
+      CATEGORIES.map((cat) => ({
+        code: cat,
+        label: t.brainDump.categories[cat],
+      })),
+    [t],
+  );
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = text.trim();
-    if (!cleaned) return;
-    onAddItem(cleaned, category);
-    setText("");
-  };
+  const handleTextChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setText(e.target.value);
+  }, []);
+
+  const handleCategoryChange = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => {
+    setCategory(e.target.value as BrainDumpCategory);
+  }, []);
+
+  const handleSubmit = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      const cleaned = text.trim();
+      if (!cleaned) return;
+
+      onAddItem(cleaned, category);
+      setText("");
+    },
+    [category, onAddItem, text],
+  );
+
+  const handleToggleClick = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      const id = e.currentTarget.dataset.itemId;
+      if (id) onToggleItem(id);
+    },
+    [onToggleItem],
+  );
+
+  const handleDeleteClick = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      const id = e.currentTarget.dataset.itemId;
+      if (id) onDeleteItem(id);
+    },
+    [onDeleteItem],
+  );
 
   return (
     <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold tracking-[-0.02em] text-primary">{t.brainDump.title}</h2>
         {doneCount > 0 && (
-          <button type="button" onClick={onClearCompleted} className="min-h-11 rounded-md px-2.5 text-xs font-medium text-secondary hover:bg-elevated hover:text-primary">
+          <button type="button" onClick={onClearCompleted} className="h-8 rounded-md px-2.5 text-xs font-medium text-secondary hover:bg-elevated hover:text-primary">
             {t.brainDump.clearDoneBtn}
           </button>
         )}
@@ -52,9 +89,9 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
             type="text"
             maxLength={240}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={handleTextChange}
             placeholder={t.brainDump.inputPlaceholder}
-            className="mt-1 min-h-11 w-full rounded-md border border-control bg-canvas px-3 text-sm text-primary placeholder-secondary"
+            className="mt-1 h-9 w-full rounded-md border border-control bg-canvas px-2.5 py-1 text-sm text-primary placeholder-secondary"
           />
         </div>
 
@@ -63,15 +100,10 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
             <label htmlFor={`${baseId}-cat`} className="block text-xs font-medium text-secondary">
               {t.brainDump.categoryLabel}
             </label>
-            <select
-              id={`${baseId}-cat`}
-              value={category}
-              onChange={(e) => setCategory(e.target.value as BrainDumpCategory)}
-              className="mt-1 h-11 w-full rounded-md border border-control bg-canvas px-3 py-2 text-sm text-primary"
-            >
-              {CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {t.brainDump.categories[cat]}
+            <select id={`${baseId}-cat`} value={category} onChange={handleCategoryChange} className="mt-1 h-9 w-full rounded-md border border-control bg-canvas px-2.5 py-1 text-sm text-primary">
+              {categoryOptions.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.label}
                 </option>
               ))}
             </select>
@@ -79,15 +111,15 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
 
           <button
             type="submit"
-            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md bg-brand px-4 text-sm font-medium text-on-brand transition-colors duration-100 hover:bg-brand-hover active:bg-brand-active"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-brand px-3.5 text-sm font-medium text-on-brand transition-colors duration-100 hover:bg-brand-hover active:bg-brand-active"
           >
-            <PlusIcon className="h-4 w-4" />
+            <SystemVectorIcon name="plus" className="h-3.5 w-3.5" />
             <span>{t.brainDump.addBtn}</span>
           </button>
         </div>
       </form>
 
-      <div className="rounded-lg border border-subtle bg-canvas overflow-hidden">
+      <div className="overflow-hidden rounded-lg border border-subtle bg-canvas">
         {items.length === 0 ? (
           <p className="px-3 py-4 text-xs leading-relaxed text-secondary">{t.brainDump.emptyState}</p>
         ) : (
@@ -96,13 +128,14 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
               <li key={item.id} className="flex min-h-11 items-center gap-1 pr-1 transition-colors duration-100 hover:bg-elevated">
                 <button
                   type="button"
+                  data-item-id={item.id}
                   aria-label={`${t.brainDump.toggleAria}: ${item.text}`}
                   aria-pressed={item.done}
-                  onClick={() => onToggleItem(item.id)}
+                  onClick={handleToggleClick}
                   className="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
                 >
                   <span className={`flex h-4.5 w-4.5 items-center justify-center rounded-full border ${item.done ? "border-success bg-success text-inverse" : "border-control bg-transparent"}`}>
-                    {item.done && <CheckIcon className="h-3 w-3" />}
+                    {item.done && <SystemVectorIcon name="check" className="h-3 w-3" />}
                   </span>
                 </button>
 
@@ -112,11 +145,12 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
 
                 <button
                   type="button"
+                  data-item-id={item.id}
                   aria-label={`${t.brainDump.deleteAria}: ${item.text}`}
-                  onClick={() => onDeleteItem(item.id)}
+                  onClick={handleDeleteClick}
                   className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-danger/15 hover:text-danger"
                 >
-                  <TrashIcon className="h-4 w-4" />
+                  <SystemVectorIcon name="trash" className="h-4 w-4" />
                 </button>
               </li>
             ))}
@@ -125,4 +159,4 @@ export function BrainDumpSection({ items, onAddItem, onToggleItem, onDeleteItem,
       </div>
     </section>
   );
-}
+});

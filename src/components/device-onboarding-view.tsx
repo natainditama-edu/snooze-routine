@@ -1,27 +1,29 @@
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
+import React, { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n/context";
-import { dispatchPwaNotification, requestNotificationPermission } from "@/lib/pwa";
-import { AlertTriangleIcon, BellIcon, CameraIcon, CheckIcon, MicIcon } from "./icons";
+import { dispatchPwaNotification, requestNotificationPermission } from "@/lib/utils/pwa-client";
+import { BrandLogoMark } from "./brand-logo-mark";
+import { SystemVectorIcon, type SystemIconName } from "./system-vector-icon";
 
 type PermState = "prompt" | "granted" | "denied";
+type PermKind = "camera" | "mic" | "notif";
 
-interface OnboardingViewProps {
+interface DeviceOnboardingViewProps {
   bedtimeStart: string;
   bedtimeEnd: string;
   onChangeSchedule: (start: string, end: string) => void;
   onCompleteOnboarding: (notificationsGranted: boolean) => void;
 }
 
-export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onCompleteOnboarding }: OnboardingViewProps) {
+export const DeviceOnboardingView = memo(function DeviceOnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onCompleteOnboarding }: DeviceOnboardingViewProps) {
   const { t } = useI18n();
   const baseId = useId();
 
   const [cameraPerm, setCameraPerm] = useState<PermState>("prompt");
   const [micPerm, setMicPerm] = useState<PermState>("prompt");
   const [notifPerm, setNotifPerm] = useState<PermState>("prompt");
-  const [busyKey, setBusyKey] = useState<"all" | "camera" | "mic" | "notif" | null>(null);
+  const [busyKey, setBusyKey] = useState<"all" | PermKind | null>(null);
 
   useEffect(() => {
     const checkExisting = async () => {
@@ -39,6 +41,7 @@ export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onC
         const camStatus = await navigator.permissions.query({
           name: "camera" as PermissionName,
         });
+
         if (camStatus.state === "granted" || camStatus.state === "denied") {
           setCameraPerm(camStatus.state);
         }
@@ -50,6 +53,7 @@ export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onC
         const micStatus = await navigator.permissions.query({
           name: "microphone" as PermissionName,
         });
+
         if (micStatus.state === "granted" || micStatus.state === "denied") {
           setMicPerm(micStatus.state);
         }
@@ -61,16 +65,18 @@ export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onC
     void checkExisting();
   }, []);
 
-  const requestCamera = async (): Promise<PermState> => {
+  const requestCamera = useCallback(async (): Promise<PermState> => {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setCameraPerm("denied");
       return "denied";
     }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: true,
         audio: false,
       });
+
       stream.getTracks().forEach((track) => track.stop());
       setCameraPerm("granted");
       return "granted";
@@ -78,18 +84,20 @@ export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onC
       setCameraPerm("denied");
       return "denied";
     }
-  };
+  }, []);
 
-  const requestMic = async (): Promise<PermState> => {
+  const requestMic = useCallback(async (): Promise<PermState> => {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setMicPerm("denied");
       return "denied";
     }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video: false,
       });
+
       stream.getTracks().forEach((track) => track.stop());
       setMicPerm("granted");
       return "granted";
@@ -97,20 +105,23 @@ export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onC
       setMicPerm("denied");
       return "denied";
     }
-  };
+  }, []);
 
-  const requestNotif = async (): Promise<PermState> => {
+  const requestNotif = useCallback(async (): Promise<PermState> => {
     const res = await requestNotificationPermission();
     const mapped: PermState = res === "granted" ? "granted" : res === "denied" ? "denied" : "prompt";
+
     setNotifPerm(mapped);
     if (mapped === "granted") {
       await dispatchPwaNotification(t.notifications.enabledTitle, t.notifications.enabledBody, "snooze-onboarding");
     }
-    return mapped;
-  };
 
-  const handleGrantAll = async () => {
+    return mapped;
+  }, [t]);
+
+  const handleGrantAll = useCallback(async () => {
     setBusyKey("all");
+
     try {
       if (cameraPerm !== "granted") await requestCamera();
       if (micPerm !== "granted") await requestMic();
@@ -118,57 +129,90 @@ export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onC
     } finally {
       setBusyKey(null);
     }
-  };
+  }, [cameraPerm, micPerm, notifPerm, requestCamera, requestMic, requestNotif]);
 
-  const handleSingleRequest = async (kind: "camera" | "mic" | "notif") => {
-    setBusyKey(kind);
-    try {
-      if (kind === "camera") await requestCamera();
-      if (kind === "mic") await requestMic();
-      if (kind === "notif") await requestNotif();
-    } finally {
-      setBusyKey(null);
-    }
-  };
+  const handleSingleRequestClick = useCallback(
+    async (e: React.MouseEvent<HTMLButtonElement>) => {
+      const kind = e.currentTarget.dataset.permKind as PermKind | undefined;
 
-  const allGranted = cameraPerm === "granted" && micPerm === "granted" && notifPerm === "granted";
-  const anyDenied = cameraPerm === "denied" || micPerm === "denied" || notifPerm === "denied";
+      if (!kind) return;
+      setBusyKey(kind);
 
-  const rows: Array<{
-    key: "camera" | "mic" | "notif";
-    title: string;
-    desc: string;
-    state: PermState;
-    icon: React.ReactNode;
-  }> = [
-    {
-      key: "camera",
-      title: t.onboarding.cameraTitle,
-      desc: t.onboarding.cameraDesc,
-      state: cameraPerm,
-      icon: <CameraIcon className="h-4.5 w-4.5 text-accent" />,
+      try {
+        if (kind === "camera") await requestCamera();
+        if (kind === "mic") await requestMic();
+        if (kind === "notif") await requestNotif();
+      } finally {
+        setBusyKey(null);
+      }
     },
-    {
-      key: "mic",
-      title: t.onboarding.micTitle,
-      desc: t.onboarding.micDesc,
-      state: micPerm,
-      icon: <MicIcon className="h-4.5 w-4.5 text-accent" />,
+    [requestCamera, requestMic, requestNotif],
+  );
+
+  const handleStartTimeChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      onChangeSchedule(e.target.value, bedtimeEnd);
     },
-    {
-      key: "notif",
-      title: t.onboarding.notifTitle,
-      desc: t.onboarding.notifDesc,
-      state: notifPerm,
-      icon: <BellIcon className="h-4.5 w-4.5 text-accent" />,
+    [bedtimeEnd, onChangeSchedule],
+  );
+
+  const handleEndTimeChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      onChangeSchedule(bedtimeStart, e.target.value);
     },
-  ];
+    [bedtimeStart, onChangeSchedule],
+  );
+
+  const handleFinishClick = useCallback(() => {
+    onCompleteOnboarding(notifPerm === "granted");
+  }, [notifPerm, onCompleteOnboarding]);
+
+  const allGranted = useMemo(() => cameraPerm === "granted" && micPerm === "granted" && notifPerm === "granted", [cameraPerm, micPerm, notifPerm]);
+  const anyDenied = useMemo(() => cameraPerm === "denied" || micPerm === "denied" || notifPerm === "denied", [cameraPerm, micPerm, notifPerm]);
+
+  const rows = useMemo<
+    Array<{
+      key: PermKind;
+      title: string;
+      desc: string;
+      state: PermState;
+      iconName: SystemIconName;
+    }>
+  >(
+    () => [
+      {
+        key: "camera",
+        title: t.onboarding.cameraTitle,
+        desc: t.onboarding.cameraDesc,
+        state: cameraPerm,
+        iconName: "camera",
+      },
+      {
+        key: "mic",
+        title: t.onboarding.micTitle,
+        desc: t.onboarding.micDesc,
+        state: micPerm,
+        iconName: "mic",
+      },
+      {
+        key: "notif",
+        title: t.onboarding.notifTitle,
+        desc: t.onboarding.notifDesc,
+        state: notifPerm,
+        iconName: "bell",
+      },
+    ],
+    [cameraPerm, micPerm, notifPerm, t],
+  );
 
   return (
     <div className="mx-auto w-full max-w-lg space-y-5 py-2">
-      <div className="space-y-1.5">
-        <h1 className="text-2xl font-semibold tracking-[-0.03em] text-primary">{t.onboarding.title}</h1>
-        <p className="text-sm leading-relaxed text-secondary">{t.onboarding.subtitle}</p>
+      <div className="flex items-start gap-3">
+        <BrandLogoMark className="mt-0.5 h-10 w-10 shrink-0 rounded-lg" />
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-[-0.03em] text-primary sm:text-2xl">{t.onboarding.title}</h1>
+          <p className="text-sm leading-relaxed text-secondary">{t.onboarding.subtitle}</p>
+        </div>
       </div>
 
       <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
@@ -179,18 +223,20 @@ export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onC
               type="button"
               disabled={busyKey !== null}
               onClick={() => void handleGrantAll()}
-              className="min-h-11 rounded-md border border-accent bg-brand/20 px-3 text-xs font-medium text-primary transition-colors duration-100 hover:bg-brand/30 disabled:opacity-50"
+              className="h-9 rounded-md border border-accent bg-brand/20 px-3 text-xs font-medium text-primary transition-colors duration-100 hover:bg-brand/30 disabled:opacity-50"
             >
               {busyKey === "all" ? t.onboarding.requestingBtn : t.onboarding.grantAllBtn}
             </button>
           )}
         </div>
 
-        <ul className="divide-y divide-subtle rounded-lg border border-subtle bg-canvas overflow-hidden">
+        <ul className="divide-y divide-subtle overflow-hidden rounded-lg border border-subtle bg-canvas">
           {rows.map((row) => (
             <li key={row.key} className="flex items-center justify-between gap-3 p-3">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-card">{row.icon}</span>
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-card text-accent">
+                  <SystemVectorIcon name={row.iconName} className="h-4.5 w-4.5" />
+                </span>
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-primary">{row.title}</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-secondary">{row.desc}</p>
@@ -199,26 +245,28 @@ export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onC
 
               <div className="shrink-0">
                 {row.state === "granted" ? (
-                  <span className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-success/50 bg-success/15 px-3 text-xs font-medium text-success">
-                    <CheckIcon className="h-3.5 w-3.5" />
+                  <span className="inline-flex h-9 items-center gap-1.5 rounded-md border border-success/50 bg-success/15 px-2.5 text-xs font-medium text-success">
+                    <SystemVectorIcon name="check" className="h-3.5 w-3.5" />
                     <span>{t.onboarding.statusGranted}</span>
                   </span>
                 ) : row.state === "denied" ? (
                   <button
                     type="button"
+                    data-perm-kind={row.key}
                     disabled={busyKey !== null}
-                    onClick={() => void handleSingleRequest(row.key)}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-danger bg-danger/15 px-3 text-xs font-medium text-danger hover:bg-danger/25 disabled:opacity-50"
+                    onClick={(e) => void handleSingleRequestClick(e)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-danger bg-danger/15 px-2.5 text-xs font-medium text-danger hover:bg-danger/25 disabled:opacity-50"
                   >
-                    <AlertTriangleIcon className="h-3.5 w-3.5" />
+                    <SystemVectorIcon name="alert-triangle" className="h-3.5 w-3.5" />
                     <span>{t.onboarding.statusDenied}</span>
                   </button>
                 ) : (
                   <button
                     type="button"
+                    data-perm-kind={row.key}
                     disabled={busyKey !== null}
-                    onClick={() => void handleSingleRequest(row.key)}
-                    className="min-h-11 rounded-md border border-control bg-card px-3 text-xs font-medium text-primary hover:border-primary active:bg-chip disabled:opacity-50"
+                    onClick={(e) => void handleSingleRequestClick(e)}
+                    className="h-9 rounded-md border border-control bg-card px-3 text-xs font-medium text-primary hover:border-primary active:bg-chip disabled:opacity-50"
                   >
                     {busyKey === row.key ? t.onboarding.requestingBtn : t.onboarding.allowBtn}
                   </button>
@@ -247,8 +295,8 @@ export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onC
               id={`${baseId}-onb-start`}
               type="time"
               value={bedtimeStart}
-              onChange={(e) => onChangeSchedule(e.target.value, bedtimeEnd)}
-              className="mt-1 min-h-11 w-full rounded-md border border-control bg-canvas px-3 font-mono text-sm text-primary"
+              onChange={handleStartTimeChange}
+              className="mt-1 h-9 w-full rounded-md border border-control bg-canvas px-2.5 py-1 font-mono text-sm text-primary"
             />
           </div>
 
@@ -260,8 +308,8 @@ export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onC
               id={`${baseId}-onb-end`}
               type="time"
               value={bedtimeEnd}
-              onChange={(e) => onChangeSchedule(bedtimeStart, e.target.value)}
-              className="mt-1 min-h-11 w-full rounded-md border border-control bg-canvas px-3 font-mono text-sm text-primary"
+              onChange={handleEndTimeChange}
+              className="mt-1 h-9 w-full rounded-md border border-control bg-canvas px-2.5 py-1 font-mono text-sm text-primary"
             />
           </div>
         </div>
@@ -269,11 +317,11 @@ export function OnboardingView({ bedtimeStart, bedtimeEnd, onChangeSchedule, onC
 
       <button
         type="button"
-        onClick={() => onCompleteOnboarding(notifPerm === "granted")}
-        className="min-h-11 w-full rounded-md bg-brand px-4 text-sm font-medium text-on-brand shadow-brand transition-colors duration-100 hover:bg-brand-hover active:bg-brand-active"
+        onClick={handleFinishClick}
+        className="min-h-10 w-full rounded-md bg-brand px-4 text-sm font-medium text-on-brand shadow-brand transition-colors duration-100 hover:bg-brand-hover active:bg-brand-active"
       >
         {t.onboarding.finishBtn}
       </button>
     </div>
   );
-}
+});

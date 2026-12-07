@@ -1,12 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { memo, useCallback, useMemo } from "react";
 import { useI18n } from "@/lib/i18n/context";
-import { buildLast7DaysSlots, getRequiredChallengeCount } from "@/lib/storage";
 import type { BrainDumpItem, DailySleepRecord, SessionLogEntry, SessionLogKind } from "@/lib/types";
-import { CheckIcon } from "./icons";
+import { buildWeeklySlots, getRequiredChallengeCount, type DaySlotSummary } from "@/lib/utils/sleep-metrics";
+import { SystemVectorIcon } from "./system-vector-icon";
 
-interface StatsViewProps {
+interface SleepStatsViewProps {
   currentStreak: number;
   bestStreak: number;
   bolosCount: number;
@@ -25,14 +25,40 @@ const LOG_CHIP_STYLES: Record<SessionLogKind, string> = {
   music_completed: "border border-control-card bg-chip text-primary",
 };
 
-export function StatsView({ currentStreak, bestStreak, bolosCount, totalSavedMinutes, dailyRecords, brainDumpItems, sessionLogs, referenceTimestamp }: StatsViewProps) {
+export const SleepStatsView = memo(function SleepStatsView({
+  currentStreak,
+  bestStreak,
+  bolosCount,
+  totalSavedMinutes,
+  dailyRecords,
+  brainDumpItems,
+  sessionLogs,
+  referenceTimestamp,
+}: SleepStatsViewProps) {
   const { locale, t, format } = useI18n();
 
-  const savedHours = Math.floor(totalSavedMinutes / 60);
-  const savedRemMins = totalSavedMinutes % 60;
-  const activeGate = getRequiredChallengeCount(bolosCount);
-  const doneNotes = brainDumpItems.filter((b) => b.done).length;
-  const daySlots = buildLast7DaysSlots(dailyRecords, referenceTimestamp, locale);
+  const summary = useMemo(
+    () => ({
+      savedHours: Math.floor(totalSavedMinutes / 60),
+      savedRemMins: totalSavedMinutes % 60,
+      activeGate: getRequiredChallengeCount(bolosCount),
+      doneNotes: brainDumpItems.filter((b) => b.done).length,
+      bestStreakLabel: format(t.stats.bestLabel, { count: bestStreak }),
+    }),
+    [bestStreak, bolosCount, brainDumpItems, format, t, totalSavedMinutes],
+  );
+
+  const daySlots = useMemo(() => buildWeeklySlots(dailyRecords, referenceTimestamp, locale), [dailyRecords, locale, referenceTimestamp]);
+  const recentLogs = useMemo(() => sessionLogs.slice(0, 10), [sessionLogs]);
+
+  const resolveSlotTitle = useCallback(
+    (slot: DaySlotSummary): string => {
+      const rec = slot.record;
+      const statusText = !rec ? t.stats.noRecordLabel : rec.onTime ? t.stats.onTimeLabel : t.stats.violationLabel;
+      return `${slot.dateKey}: ${statusText}`;
+    },
+    [t],
+  );
 
   return (
     <div className="space-y-4">
@@ -46,15 +72,15 @@ export function StatsView({ currentStreak, bestStreak, bolosCount, totalSavedMin
               {currentStreak} <span className="text-sm font-normal text-secondary">{t.stats.daysUnit}</span>
             </p>
           </div>
-          <p className="font-mono text-xs text-secondary">{format(t.stats.bestLabel, { count: bestStreak })}</p>
+          <p className="font-mono text-xs text-secondary">{summary.bestStreakLabel}</p>
         </div>
 
         <dl className="mt-3 grid grid-cols-3 gap-2 text-left">
           <div>
             <dt className="text-xs text-secondary">{t.stats.savedLabel}</dt>
             <dd className="mt-0.5 font-mono text-base font-semibold text-primary">
-              {savedHours}
-              {t.stats.hoursUnit} {savedRemMins}
+              {summary.savedHours}
+              {t.stats.hoursUnit} {summary.savedRemMins}
               {t.stats.minsUnit}
             </dd>
           </div>
@@ -62,14 +88,14 @@ export function StatsView({ currentStreak, bestStreak, bolosCount, totalSavedMin
           <div>
             <dt className="text-xs text-secondary">{t.stats.gateLabel}</dt>
             <dd className="mt-0.5 font-mono text-base font-semibold text-accent">
-              {activeGate} ({bolosCount}x)
+              {summary.activeGate} ({bolosCount}x)
             </dd>
           </div>
 
           <div>
             <dt className="text-xs text-secondary">{t.stats.notesDoneLabel}</dt>
             <dd className="mt-0.5 font-mono text-base font-semibold text-primary">
-              {doneNotes}/{brainDumpItems.length}
+              {summary.doneNotes}/{brainDumpItems.length}
             </dd>
           </div>
         </dl>
@@ -93,17 +119,16 @@ export function StatsView({ currentStreak, bestStreak, bolosCount, totalSavedMin
         <div className="grid grid-cols-7 gap-1.5">
           {daySlots.map((slot) => {
             const rec = slot.record;
-            const statusText = !rec ? t.stats.noRecordLabel : rec.onTime ? t.stats.onTimeLabel : t.stats.violationLabel;
 
             return (
-              <div key={slot.dateKey} title={`${slot.dateKey}: ${statusText}`} className="flex flex-col items-center gap-1.5 rounded-md border border-subtle bg-canvas py-2.5 px-1">
+              <div key={slot.dateKey} title={resolveSlotTitle(slot)} className="flex flex-col items-center gap-1.5 rounded-md border border-subtle bg-canvas px-1 py-2.5">
                 <span className="font-mono text-xs text-secondary">{slot.weekdayShort}</span>
                 <span
                   className={`flex h-6 w-6 items-center justify-center rounded-full border font-mono text-xs font-semibold ${
                     !rec ? "border-control text-secondary" : rec.onTime ? "border-success bg-success/20 text-success" : "border-danger bg-danger/20 text-danger"
                   }`}
                 >
-                  {!rec ? "-" : rec.onTime ? <CheckIcon className="h-3 w-3" /> : "!"}
+                  {!rec ? "-" : rec.onTime ? <SystemVectorIcon name="check" className="h-3 w-3" /> : "!"}
                 </span>
               </div>
             );
@@ -114,19 +139,19 @@ export function StatsView({ currentStreak, bestStreak, bolosCount, totalSavedMin
       <section className="rounded-lg border border-subtle bg-card p-4 space-y-2.5">
         <h2 className="text-base font-semibold text-primary">{t.stats.historyTitle}</h2>
 
-        <div className="rounded-lg border border-subtle bg-canvas overflow-hidden">
-          {sessionLogs.length === 0 ? (
+        <div className="overflow-hidden rounded-lg border border-subtle bg-canvas">
+          {recentLogs.length === 0 ? (
             <p className="p-4 text-xs leading-relaxed text-secondary">{t.stats.historyEmpty}</p>
           ) : (
             <ul className="divide-y divide-subtle">
-              {sessionLogs.slice(0, 10).map((log) => (
+              {recentLogs.map((log) => (
                 <li key={log.id} className="px-3 py-2.5 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs text-secondary">{log.code}</span>
                       <span className={`rounded-sm px-2 py-0.5 text-xs font-medium ${LOG_CHIP_STYLES[log.kind]}`}>{t.stats.logKinds[log.kind]}</span>
                     </div>
-                    <span className="font-mono text-xs text-secondary">{log.timestamp}</span>
+                    <span className="font-mono text-xs tabular-nums text-secondary">{log.timestamp}</span>
                   </div>
                   <p className="text-xs text-primary">{log.detail}</p>
                 </li>
@@ -137,4 +162,4 @@ export function StatsView({ currentStreak, bestStreak, bolosCount, totalSavedMin
       </section>
     </div>
   );
-}
+});
