@@ -1,14 +1,51 @@
 {
   "name": "snooze-routine",
-  "version": "0.1.0",
+  "displayName": "SnoozeRoutine",
+  "version": "1.0.0",
+  "description": "AI-powered bedtime app blocking social media through sleep challenges and tracking",
   "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Nata Inditama",
+    "email": "natainditama.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/natainditama-edu/snooze-routine.git"
+  },
+  "homepage": "https://github.com/natainditama-edu/snooze-routine#readme",
+  "bugs": {
+    "url": "https://github.com/natainditama-edu/snooze-routine/issues"
+  },
+  "keywords": [
+    "snoozeroutine",
+    "night-scroll-blocker",
+    "bedtime-routine",
+    "anti-doomscrolling",
+    "sleep-discipline",
+    "mellow-music-timer",
+    "brain-dump",
+    "nextjs",
+    "pwa",
+    "capacitor",
+    "android"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.9.0",
+    "bun": ">=1.3.0"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "cap:copy": "cap copy android",
     "cap:sync": "cap sync android",
-    "cap:open": "cap open android"
+    "cap:open": "cap open android",
+    "cap:run": "cap run android",
+    "android:apk": "bun run cap:sync && cd android && gradlew assembleDebug"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.1",

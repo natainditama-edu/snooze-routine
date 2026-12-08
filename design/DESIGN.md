@@ -2,61 +2,68 @@
 
 ## Overview
 
-SnoozeRoutine menggunakan sistem desain presisi berbasis aksen ungu gelap (_Linear Violet_) di atas permukaan gelap berlapis untuk aplikasi komitmen tidur malam dan pengunci kebiasaan _doomscrolling_ media sosial berbasis mobile PWA. Estetika permukaan gelap dingin dirancang khusus agar ramah bagi mata di malam hari, meminimalkan paparan cahaya menyilaukan sebelum tidur, sekaligus menyajikan kepadatan informasi tinggi untuk pemutar musik _mellow_, catatan _Brain Dump_, gerbang tantangan AI bertingkat (3 hingga 5 _challenge_), dan statistik disiplin tidur.
+SnoozeRoutine uses a precision dark design system built around focused Linear Violet accents over layered cool-dark surfaces for a bedtime commitment and late-night social media scroll-blocking mobile PWA and Capacitor Android application. The low-glare surface palette is engineered for nighttime eye comfort, minimizing harsh brightness before sleep while maintaining clear visual hierarchy across the mellow music sleep timer, bedtime Brain Dump notes, escalating AI unlock challenges (3 to 5 steps), and sleep discipline analytics.
 
 ## Colors
 
-- **Primary** (#5E6AD2): Aksi utama, status terpilih, indikator aktif, cincin fokus - Linear Violet
-- **Primary Hover** (#4E5BBF): Status tekan/hover pada aksi utama - Deep Violet
-- **Secondary** (#6E79D6): Sorotan sekunder, aksen grafik, titik akhir gradien halus - Light Violet
-- **Neutral** (#1B1B25): Latar kartu (_cards_), panel modul, dan bilah navigasi bawah - Dark Charcoal
-- **Background** (#101014): Latar belakang utama aplikasi, lapisan terdalam malam hari - Near Black
-- **Surface** (#1F1F2E): Panel terangkat, modal tantangan AI, latar _dropdown_ - Dark Surface
-- **Text Primary** (#F1F1F4): Judul utama, teks primer, daftar pikiran _Brain Dump_ - Off White
-- **Text Secondary** (#8A8F98): Deskripsi, metadata, stempel waktu, teks petunjuk - Muted Gray
-- **Border** (#2C2C3A): Garis pemisah tipis, tepi input, batas kartu - Dark Border
-- **Success** (#3DD68C): Malam disiplin berhasil, validasi AI lolos, pikiran tuntas - Emerald
-- **Warning** (#F0C000): Hitung mundur aktif, peringatan keluar layar, level penalti menengah - Gold
-- **Error** (#EB5757): Pelanggaran jam tidur (bolos), kunci darurat, validasi gagal - Coral Red
+- **Primary** (`#5E6AD2`): Primary actions, selected states, active indicators, focus outlines - Linear Violet
+- **Primary Hover** (`#4E5BBF`): Hover and pressed feedback on primary actions - Deep Violet
+- **Secondary / Brand Stroke** (`#6E79D6`): Emblem outlines, secondary highlights, subtle accent borders - Soft Violet
+- **Accent** (`#8A94F0`): Active icons, inline focus highlights, secondary interactive accents - Luminous Violet
+- **Background / Canvas** (`#101014`): Base application canvas, full-screen Sleep Lock backdrop, system bars - Near Black
+- **Neutral / Card** (`#1B1B25`): Module cards, bottom navigation bar, primary containers - Dark Charcoal
+- **Surface / Elevated** (`#1F1F2E`): Challenge gate modal, elevated sheets, dropdown surfaces - Dark Surface
+- **Chip Surface** (`#252536`): Nested status badges, code pills, sensor counters - Slate Surface
+- **Text Primary** (`#F1F1F4`): Headings, primary body copy, Brain Dump items - Off White
+- **Text Secondary** (`#9CA1AB`): Descriptions, metadata, timestamps, helper hints - Muted Cool Gray
+- **Border Subtle** (`#2C2C3A`): Hairline dividers, card borders, container outlines - Dark Border
+- **Border Control** (`#626675`): Form inputs, interactive secondary buttons, unfocused controls - Control Gray
+- **Success** (`#3DD68C`): Disciplined sleep sessions, passed AI challenges, completed notes, padlock keyhole - Emerald
+- **Warning** (`#F0C000`): Active countdown notices, screen-exit warnings, pending sensor permissions - Amber Gold
+- **Error / Danger** (`#FF6E6E`): Bedtime violations, locked badges, denied permissions, failed checks - Coral Red
 
 ## Typography
 
-- **Display Font**: Inter - dimuat dari Google Fonts
-- **Body Font**: Inter - dimuat dari Google Fonts
-- **Code Font**: JetBrains Mono - dimuat dari Google Fonts
+- **Display Font**: Inter - loaded from Google Fonts
+- **Body Font**: Inter - loaded from Google Fonts
+- **Code Font**: JetBrains Mono - loaded from Google Fonts
 
-Inter digunakan sebagai font antarmuka utama pada ketebalan 400, 500, dan 600. Judul menggunakan ketebalan 600 dengan jarak huruf `-0.03em` agar tegas dan rapi. Teks isi menggunakan ketebalan 400 dengan tinggi baris 1.5. Kode identifikasi item (seperti `BD-01`, `CH-01`, `LOG-01`), penghitung waktu mundur (_timer_), serta indikator status teknis menggunakan JetBrains Mono ukuran 11px hingga 12px. Ukuran dasar antarmuka dioptimalkan pada 14px untuk keterbacaan maksimal di layar ponsel.
+Inter serves as the primary interface typeface at weights 400, 500, and 600. Section and page headings use weight 600 with tight `-0.02em` to `-0.03em` letter spacing for crisp legibility. Body copy uses weight 400 at a `1.5` line height. Item identifiers (`BD-01`, `CH-01`, `LOG-01`), countdown timers, schedule windows, and sensor metrics use JetBrains Mono at `12px` with tabular numerals (`tabular-nums`).
 
-Skala tipografi: 11px (label mikro/overline/kode), 12px (metadata/chip), 13px (tombol/navigasi bawah), 14px (teks utama/judul baris), 16px (judul panel), 20px (judul halaman), 24px (angka metrik utama), 32px (jam kunci malam).
+Type scale: `12px` (metadata, chips, monospace identifiers, bottom navigation labels), `14px` (primary body copy, form controls, action buttons), `16px` (section headings), `18px` (modal titles), `20px` (page titles), `24px` (primary metric counters and active schedule window), `30px` (lock-screen live clock).
 
 ## Elevation
 
-Antarmuka gelap mengandalkan pelapisan warna latar belakang alih-alih bayangan tebal:
+The dark interface establishes depth through surface luminance steps rather than heavy drop shadows:
 
-- Level 0 (`#101014`): Latar dasar aplikasi dan layar kunci malam.
-- Level 1 (`#1B1B25`): Permukaan kartu modul dan bilah navigasi bawah (_Bottom Navigation_).
-- Level 2 (`#1F1F2E`): Modal gerbang tantangan AI, panel _preset_ musik, dan _sheet_ konfigurasi.
-- Level 3 (`#252536`): Lencana status bersarang (_nested chips_), _tooltip_, dan indikator sensor.
+- **Level 0 (`#101014`)**: Root application canvas, Sleep Lock screen, and native Android window background.
+- **Level 1 (`#1B1B25`)**: Feature cards, module panels, and fixed bottom navigation bar.
+- **Level 2 (`#1F1F2E`)**: AI challenge gate modal, interactive overlays, and padlock emblem fill.
+- **Level 3 (`#252536`)**: Nested status pills, timer chips, and compact metadata badges.
 
-Modal menggunakan bayangan lembut `0 24px 48px rgba(0,0,0,0.4)` dengan `backdrop-filter: blur(4px)`. Warna primer ungu (`#5E6AD2`) tampil sebagai pendar halus (`0 0 24px rgba(94,106,210,0.15)`) pada elemen aktif dan kartu komitmen utama.
+Modal dialogs pair a soft ambient shadow (`0 24px 48px rgba(0, 0, 0, 0.45)`) with a subtle backdrop blur (`4px`). Active primary cards carry a restrained violet glow (`0 0 24px rgba(94, 106, 210, 0.16)`).
 
 ## Components
 
-- **Buttons**: Primary - latar `#5E6AD2`, teks putih `#F1F1F4`, ketebalan 500, tinggi kompak 32px hingga 36px (ramah sentuhan mobile), radius 6px, hover `#4E5BBF`. Secondary - transparan, garis tepi 1px `#2C2C3A`, teks `#F1F1F4`, hover tepi `#8A8F98`. Ghost - transparan, teks `#8A8F98`, hover teks `#F1F1F4` dengan latar `#1F1F2E`.
-- **Cards**: Latar `#1B1B25`, garis tepi 1px `#2C2C3A`, radius 8px tanpa bayangan berat, ruang dalam 12px 16px. Daftar _Brain Dump_ dan log sesi menggunakan baris rapat bergaya presisi dengan kode identifikasi JetBrains Mono, indikator lingkaran status, judul, dan lencana kategori.
-- **Inputs**: Tinggi 34px hingga 36px, latar `#1B1B25`, garis tepi 1px `#2C2C3A`, radius 6px, font 14px Inter, fokus menampilkan tepi 1px `#5E6AD2` dengan cincin `0 0 0 2px rgba(94,106,210,0.15)`.
-- **Chips**: Tinggi 20px, radius 4px, font 11px ketebalan 500 dengan latar transparan 15% hingga 20% sesuai warna semantik.
-- **Checkboxes**: Indikator lingkaran 16px dengan garis tepi 1.5px `#8A8F98` untuk menandai pikiran di _Brain Dump_ (terbuka berupa lingkaran garis utuh, selesai berupa lingkaran penuh `#3DD68C` dengan tanda centang).
-- **Bottom Navigation (Mobile 3 Items)**: Bilah bawah tetap (_fixed bottom_) berlatar `#1B1B25` dengan garis atas 1px `#2C2C3A`, terdiri tepat dari 3 menu utama: **Tidur** (_Sleep_), **Statistik** (_Stats_), dan **Setelan** (_Settings_). Item aktif menggunakan latar `#5E6AD2` opasitas 12% dengan teks dan ikon `#F1F1F4` serta aksen indikator `#5E6AD2`.
+- **Buttons**: Primary buttons use `#5E6AD2` fill, `#FFFFFF` label text, weight 500 to 600, minimum `36px` to `40px` touch target height, `6px` border radius, and `#4E5BBF` hover state. Secondary buttons use `#101014` or `#1B1B25` fill with a `1px` `#626675` border and `#F1F1F4` text. Destructive and confirmation actions use semantic `10%` to `15%` translucent fills paired with crisp `1px` semantic borders.
+- **Cards**: `#1B1B25` background, `1px` `#2C2C3A` border, `8px` to `12px` border radius, and `16px` internal padding. Brain Dump lists and session logs use compact precision rows featuring JetBrains Mono identifiers, status indicators, titles, and category pills.
+- **Inputs**: `36px` height, `#101014` or `#1B1B25` background, `1px` `#626675` border, `6px` radius, `14px` Inter or JetBrains Mono text, and `#5E6AD2` focus border with a `0 0 0 2px rgba(94, 106, 210, 0.18)` focus ring.
+- **Chips & Badges**: Compact `4px` to `6px` radius, `12px` weight 500 text, `#252536` surface or `10%` to `15%` semantic tint.
+- **Checkboxes & Completion Toggles**: Circular `20px` toggle indicators with `1.5px` borders for Brain Dump notes (hollow border when pending, `#3DD68C` emerald check state when completed).
+- **Bottom Navigation (Mobile 3 Items)**: Fixed bottom bar on `#1B1B25` with a `1px` `#2C2C3A` top border and three core destinations: **Sleep**, **Stats**, and **Settings**. The active destination displays a top accent bar, `#5E6AD2` translucent pill tint, and `#F1F1F4` text.
+
+## Brand Emblem
+
+The SnoozeRoutine mark combines a `#5E6AD2` crescent moon with an overlapping `#1F1F2E` padlock outlined in `#6E79D6` and accented by a `#3DD68C` emerald keyhole on a `#101014` rounded-square canvas (`#2C2C3A` inner frame). Identical geometry and colors are shared across web favicons, PWA app icons, Capacitor shell headers, and native Android launcher and splash assets. For monochrome Android status-bar notification badges, a pure `#FFFFFF` alpha silhouette with transparent outer bounds and a transparent keyhole cutout is used.
 
 ## Spacing & Border Radius
 
-- Unit dasar: 4px (skala 4px, 8px, 12px, 16px, 20px, 24px, 32px)
-- Radius sudut: 4px (chip/badge), 6px (tombol/input), 8px (kartu/item navigasi), 12px (modal tantangan/panel layar kunci), 9999px (lingkaran status dan indikator sensor)
+- **Base Grid**: `4px` unit (`4px`, `8px`, `12px`, `16px`, `20px`, `24px`)
+- **Border Radius**: `4px` (compact chips), `6px` (buttons and inputs), `8px` (cards and navigation pills), `12px` (modals and lock headers), `9999px` (progress bars and circular indicators)
 
 ## Do's and Don'ts
 
-- Gunakan transisi cepat maksimal 150ms agar antarmuka terasa responsif dan tidak mengganggu ketenangan malam.
-- Tampilkan waktu hitung mundur, jam tidur, dan kode identifikasi menggunakan font `JetBrains Mono`.
-- Hindari penggunaan warna ungu `#5E6AD2` sebagai blok latar area besar; gunakan murni sebagai aksen terfokus.
-- Jangan mencampur warna hangat mencolok di luar palet semantik; pertahankan nuansa gelap dingin yang teduh di mata.
+- Keep state transitions snappy (`75ms` to `150ms`) so interactions feel immediate without flashy late-night motion.
+- Render all clocks, countdowns, time windows, and item codes in `JetBrains Mono` with tabular numerals.
+- Reserve `#5E6AD2` for focused primary actions, active states, and brand accents rather than large background blocks.
+- Avoid introducing warm saturated colors outside the semantic tokens; preserve the calm cool-dark nocturnal atmosphere across web and Android.
