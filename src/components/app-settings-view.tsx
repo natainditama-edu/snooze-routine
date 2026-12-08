@@ -270,18 +270,21 @@ export const AppSettingsView = memo(function AppSettingsView({
           <label htmlFor={`${baseId}-duration`} className="block text-xs font-medium text-secondary">
             {t.settings.unlockDurationLabel}
           </label>
-          <select
-            id={`${baseId}-duration`}
-            value={settings.unlockGrantMinutes}
-            onChange={handleUnlockDurationChange}
-            className="mt-1 h-9 w-full rounded-md border border-control bg-canvas px-2.5 py-1 font-mono text-sm text-primary"
-          >
-            {UNLOCK_GRANT_OPTIONS.map((m) => (
-              <option key={m} value={m}>
-                {m} {t.settings.minutesSuffix}
-              </option>
-            ))}
-          </select>
+          <div className="relative mt-1">
+            <select
+              id={`${baseId}-duration`}
+              value={settings.unlockGrantMinutes}
+              onChange={handleUnlockDurationChange}
+              className="h-9 w-full appearance-none rounded-md border border-control bg-canvas pl-2.5 pr-8 py-1 font-mono text-sm text-primary"
+            >
+              {UNLOCK_GRANT_OPTIONS.map((m) => (
+                <option key={m} value={m}>
+                  {m} {t.settings.minutesSuffix}
+                </option>
+              ))}
+            </select>
+            <SystemVectorIcon name="chevron-down" className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-secondary" />
+          </div>
         </div>
 
         <label htmlFor={`${baseId}-automusic`} className="flex min-h-10 items-center justify-between gap-3 rounded-md border border-control bg-canvas px-3 py-1.5">

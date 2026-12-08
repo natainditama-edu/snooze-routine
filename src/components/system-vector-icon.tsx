@@ -18,7 +18,8 @@ export type SystemIconName =
   | "camera"
   | "mic"
   | "bell"
-  | "download";
+  | "download"
+  | "chevron-down";
 
 interface SystemVectorIconProps {
   name: SystemIconName;
@@ -208,6 +209,12 @@ export const SystemVectorIcon = memo(function SystemVectorIcon({ name, className
               <line x1="12" x2="12" y1="15" y2="3" />
             </>
           ),
+        };
+      case "chevron-down":
+        return {
+          filled: false,
+          strokeWidth: "2",
+          nodes: <polyline points="6 9 12 15 18 9" />,
         };
     }
   }, [name]);

@@ -79,9 +79,9 @@ export const LockScreenOverlay = memo(function LockScreenOverlay({
     [t],
   );
 
-  const emergencyButtonLabel = useMemo(
+  const gateCountLabel = useMemo(
     () =>
-      format(t.lockOverlay.emergencyBtn, {
+      format(t.status.gateCount, {
         count: requiredChallenges,
       }),
     [format, requiredChallenges, t],
@@ -122,9 +122,12 @@ export const LockScreenOverlay = memo(function LockScreenOverlay({
                 <BrandLogoMark className="h-8 w-8 shrink-0 rounded-md" />
                 <p className="font-mono text-2xl font-semibold tabular-nums tracking-[-0.03em] text-primary sm:text-3xl">{clockTime}</p>
               </div>
-              <span className="font-mono text-xs text-secondary">
-                {bedtimeStart} - {bedtimeEnd}
-              </span>
+              <div className="flex flex-col items-end gap-1">
+                <span className="font-mono text-xs text-secondary">
+                  {bedtimeStart} - {bedtimeEnd}
+                </span>
+                <span className="rounded-sm bg-chip px-2 py-0.5 font-mono text-xs font-medium text-accent">{gateCountLabel}</span>
+              </div>
             </div>
 
             <h1 id="sleep-lock-heading" className="text-lg font-semibold tracking-[-0.02em] text-primary">
@@ -217,7 +220,7 @@ export const LockScreenOverlay = memo(function LockScreenOverlay({
             onClick={handleGeneralEmergencyClick}
             className="min-h-10 w-full rounded-md border border-control-card bg-card px-4 text-xs font-medium text-primary transition-colors duration-100 hover:border-danger hover:text-danger"
           >
-            {emergencyButtonLabel}
+            {t.lockOverlay.emergencyBtn}
           </button>
         </div>
       </div>

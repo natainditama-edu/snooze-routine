@@ -748,8 +748,13 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
   );
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby={`${baseId}-modal-title`} className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-backdrop p-4 backdrop-blur-xs">
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-xl border border-subtle bg-elevated p-4 shadow-modal space-y-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${baseId}-modal-title`}
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-backdrop p-4 sm:items-center backdrop-blur-xs"
+    >
+      <div className="my-auto w-full max-w-md rounded-xl border border-subtle bg-elevated p-4 shadow-modal space-y-4">
         <div className="flex items-baseline justify-between gap-2">
           <h2 id={`${baseId}-modal-title`} className="text-lg font-semibold tracking-[-0.02em] text-primary">
             {modalTitleLabel}
@@ -978,7 +983,10 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
 
                 {!orbitDone ? (
                   <div className="space-y-2.5">
-                    <p className="text-xs text-secondary">{t.challenges.items.orbit_object.holdHint}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-secondary">{t.challenges.items.orbit_object.holdHint}</p>
+                      <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-primary">{Math.round(orbitProgress)}%</span>
+                    </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-card">
                       <div className="h-full bg-brand transition-all duration-100" style={{ width: `${orbitProgress}%` }} />
                     </div>
@@ -993,9 +1001,7 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
                         isHoldingOrbit ? "border-accent bg-brand/25 text-primary" : "border-control bg-card text-primary"
                       }`}
                     >
-                      {format(t.challenges.items.orbit_object.holdBtn, {
-                        pct: Math.round(orbitProgress),
-                      })}
+                      {t.challenges.items.orbit_object.holdBtn}
                     </button>
                   </div>
                 ) : (

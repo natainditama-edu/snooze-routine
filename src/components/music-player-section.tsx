@@ -346,7 +346,7 @@ export const MusicPlayerSection = memo(function MusicPlayerSection({
               className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand transition-colors duration-100 hover:bg-brand-hover active:bg-brand-active"
             >
               <SystemVectorIcon name="play" className="h-3.5 w-3.5" />
-              <span>{format(t.music.playBtn, { mins: durationMinutes })}</span>
+              <span>{t.music.playBtn}</span>
             </button>
           ) : (
             <button
@@ -355,11 +355,7 @@ export const MusicPlayerSection = memo(function MusicPlayerSection({
               className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md border border-danger bg-danger/15 px-4 text-sm font-medium text-danger transition-colors duration-100 hover:bg-danger/25 active:bg-danger/30"
             >
               <SystemVectorIcon name="stop" className="h-3.5 w-3.5" />
-              <span>
-                {format(t.music.stopBtn, {
-                  time: formatDurationSeconds(remainingSeconds),
-                })}
-              </span>
+              <span>{t.music.stopBtn}</span>
             </button>
           )}
 
