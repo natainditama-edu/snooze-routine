@@ -22,6 +22,20 @@ export function parseMusicUrl(rawInput: string): ParsedMusicSource | null {
     };
   }
 
+  const spotifyUriMatch = /^spotify:(track|playlist|album|artist|episode|show):([a-zA-Z0-9]+)$/i.exec(trimmed);
+  if (spotifyUriMatch) {
+    const kindSeg = spotifyUriMatch[1].toLowerCase();
+    const itemId = spotifyUriMatch[2];
+    const isPlaylistLike = kindSeg === "playlist" || kindSeg === "album" || kindSeg === "artist" || kindSeg === "show";
+    return {
+      valid: true,
+      platform: "spotify",
+      kind: isPlaylistLike ? "playlist" : "track",
+      embedUrl: `https://open.spotify.com/embed/${kindSeg}/${itemId}?utm_source=generator&theme=0`,
+      cleanUrl: `https://open.spotify.com/${kindSeg}/${itemId}`,
+    };
+  }
+
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
@@ -36,20 +50,28 @@ export function parseMusicUrl(rawInput: string): ParsedMusicSource | null {
   const host = parsed.hostname.toLowerCase();
 
   if (host === "open.spotify.com" || host === "play.spotify.com") {
-    const segments = parsed.pathname
+    let segments = parsed.pathname
       .split("/")
       .filter(Boolean)
       .filter((seg) => !seg.startsWith("intl-"));
 
-    const kindSeg = segments[0];
+    if (segments[0] === "embed") {
+      segments = segments.slice(1);
+    }
+    if (segments[0] === "user" && segments.length >= 3) {
+      segments = segments.slice(2);
+    }
+
+    const kindSeg = segments[0]?.toLowerCase();
     const itemId = segments[1];
-    if (itemId && /^[a-zA-Z0-9]+$/.test(itemId) && (kindSeg === "track" || kindSeg === "playlist" || kindSeg === "album" || kindSeg === "episode")) {
+    if (itemId && /^[a-zA-Z0-9]+$/.test(itemId) && (kindSeg === "track" || kindSeg === "playlist" || kindSeg === "album" || kindSeg === "artist" || kindSeg === "episode" || kindSeg === "show")) {
+      const isPlaylistLike = kindSeg === "playlist" || kindSeg === "album" || kindSeg === "artist" || kindSeg === "show";
       return {
         valid: true,
         platform: "spotify",
-        kind: kindSeg === "playlist" || kindSeg === "album" ? "playlist" : "track",
+        kind: isPlaylistLike ? "playlist" : "track",
         embedUrl: `https://open.spotify.com/embed/${kindSeg}/${itemId}?utm_source=generator&theme=0`,
-        cleanUrl: trimmed,
+        cleanUrl: `https://open.spotify.com/${kindSeg}/${itemId}`,
       };
     }
     return null;
@@ -62,14 +84,15 @@ export function parseMusicUrl(rawInput: string): ParsedMusicSource | null {
 
     if (host === "youtu.be") {
       videoId = parsed.pathname.split("/").filter(Boolean)[0] ?? null;
-    } else if (parsed.pathname.startsWith("/embed/")) {
+    } else if (parsed.pathname.startsWith("/embed/") || parsed.pathname.startsWith("/shorts/") || parsed.pathname.startsWith("/live/")) {
       videoId = parsed.pathname.split("/")[2] ?? null;
     }
 
     const safeVideoId = videoId && /^[a-zA-Z0-9_-]{6,20}$/.test(videoId) ? videoId : null;
-    const safeListId = listId && /^[a-zA-Z0-9_-]{6,64}$/.test(listId) ? listId : null;
+    const safeListId = listId && /^[a-zA-Z0-9_-]{6,120}$/.test(listId) ? listId : null;
+    const isAutoMixList = safeListId ? /^(RD|LL|WL)/.test(safeListId) : false;
 
-    if (safeListId && !safeVideoId) {
+    if (safeListId && (!safeVideoId || parsed.pathname.startsWith("/playlist"))) {
       return {
         valid: true,
         platform: isYtMusic ? "ytmusic" : "youtube",
@@ -80,11 +103,12 @@ export function parseMusicUrl(rawInput: string): ParsedMusicSource | null {
     }
 
     if (safeVideoId) {
-      const listQuery = safeListId ? `&list=${encodeURIComponent(safeListId)}` : "";
+      const embeddableList = safeListId && !isAutoMixList ? safeListId : null;
+      const listQuery = embeddableList ? `&list=${encodeURIComponent(embeddableList)}` : "";
       return {
         valid: true,
         platform: isYtMusic ? "ytmusic" : "youtube",
-        kind: safeListId ? "playlist" : "track",
+        kind: embeddableList ? "playlist" : "track",
         embedUrl: `https://www.youtube.com/embed/${encodeURIComponent(safeVideoId)}?autoplay=1&rel=0&playsinline=1${listQuery}`,
         cleanUrl: trimmed,
       };
@@ -94,14 +118,19 @@ export function parseMusicUrl(rawInput: string): ParsedMusicSource | null {
 
   if (host === "music.apple.com" || host === "embed.music.apple.com") {
     const cleanPath = parsed.pathname.replace(/[^a-zA-Z0-9/_.-]/g, "");
+    const hasValidSection = /\/(song|album|playlist|station|music-video)\//.test(cleanPath);
+    if (!hasValidSection) {
+      return null;
+    }
     const songParam = parsed.searchParams.get("i");
-    const query = songParam && /^[0-9]+$/.test(songParam) ? `?i=${songParam}&theme=dark` : "?theme=dark";
-    const isPlaylist = cleanPath.includes("/playlist/") || (cleanPath.includes("/album/") && !songParam);
+    const safeSongParam = songParam && /^[0-9]+$/.test(songParam) ? songParam : null;
+    const query = safeSongParam ? `?i=${safeSongParam}&theme=dark` : "?theme=dark";
+    const isSingleTrack = cleanPath.includes("/song/") || cleanPath.includes("/music-video/") || Boolean(safeSongParam);
 
     return {
       valid: true,
       platform: "applemusic",
-      kind: isPlaylist ? "playlist" : "track",
+      kind: isSingleTrack ? "track" : "playlist",
       embedUrl: `https://embed.music.apple.com${cleanPath}${query}`,
       cleanUrl: trimmed,
     };

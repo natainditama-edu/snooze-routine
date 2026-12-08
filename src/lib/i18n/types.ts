@@ -129,7 +129,7 @@ export interface TranslationDictionary {
     tabMusic: string;
     tabNotes: string;
     tabApps: string;
-    wakeFinishBtn: string;
+    autoUnlockNotice: string;
     wakeSavedToast: string;
     emergencyBtn: string;
   };
@@ -231,6 +231,8 @@ export interface TranslationDictionary {
     minutesSuffix: string;
     autoMusicLabel: string;
     appsTitle: string;
+    appsDoomscrollGroup: string;
+    appsOptionalChatGroup: string;
     pwaTitle: string;
     installBtn: string;
     installedBadge: string;

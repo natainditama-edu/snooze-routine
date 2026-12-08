@@ -146,6 +146,12 @@ public class SnoozeLockerService extends Service {
             activeIds.add("instagram");
             activeIds.add("youtube");
             activeIds.add("x");
+            activeIds.add("threads");
+            activeIds.add("facebook");
+            activeIds.add("reddit");
+            activeIds.add("snapchat");
+            activeIds.add("pinterest");
+            activeIds.add("twitch");
         } else {
             activeIds.addAll(appIds);
         }
@@ -172,6 +178,32 @@ public class SnoozeLockerService extends Service {
         if (activeIds.contains("facebook")) {
             registerBlocked("com.facebook.katana", "facebook");
             registerBlocked("com.facebook.lite", "facebook");
+        }
+        if (activeIds.contains("reddit")) {
+            registerBlocked("com.reddit.frontpage", "reddit");
+        }
+        if (activeIds.contains("snapchat")) {
+            registerBlocked("com.snapchat.android", "snapchat");
+        }
+        if (activeIds.contains("pinterest")) {
+            registerBlocked("com.pinterest", "pinterest");
+        }
+        if (activeIds.contains("twitch")) {
+            registerBlocked("tv.twitch.android.app", "twitch");
+        }
+        if (activeIds.contains("whatsapp")) {
+            registerBlocked("com.whatsapp", "whatsapp");
+            registerBlocked("com.whatsapp.w4b", "whatsapp");
+        }
+        if (activeIds.contains("telegram")) {
+            registerBlocked("org.telegram.messenger", "telegram");
+            registerBlocked("org.telegram.messenger.web", "telegram");
+        }
+        if (activeIds.contains("discord")) {
+            registerBlocked("com.discord", "discord");
+        }
+        if (activeIds.contains("line")) {
+            registerBlocked("jp.naver.line.android", "line");
         }
     }
 

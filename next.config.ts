@@ -18,7 +18,6 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
-  allowedDevOrigins: ["2977-85-155-79-10.ngrok-free.app", "*.ngrok-free.app", "*.ngrok.app"],
   turbopack: {
     rules: {
       "*.css": {

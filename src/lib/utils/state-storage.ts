@@ -1,9 +1,10 @@
 import type { Locale, MusicPreset, PersistedAppState, SocialAppId } from "../types";
 import { isValidLocale } from "./locale-detection";
+import { ALL_SOCIAL_APPS, DEFAULT_LOCKED_APPS } from "./social-apps";
 
 export const STORAGE_KEY = "snooze_routine_state_v3";
 
-const VALID_APPS = new Set<SocialAppId>(["tiktok", "instagram", "youtube", "x", "threads", "facebook"]);
+const VALID_APPS = new Set<SocialAppId>(ALL_SOCIAL_APPS);
 const TIME_HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export const DEFAULT_MUSIC_PRESETS: MusicPreset[] = [
@@ -59,7 +60,7 @@ export interface InitialStateSeed {
 
 export function createInitialAppState(seed: InitialStateSeed = {}): PersistedAppState {
   const presets = seed.defaultMusicPresets && seed.defaultMusicPresets.length > 0 ? seed.defaultMusicPresets : DEFAULT_MUSIC_PRESETS;
-  const lockedApps = seed.defaultLockedApps && seed.defaultLockedApps.length > 0 ? seed.defaultLockedApps : (["tiktok", "instagram", "youtube", "x"] as SocialAppId[]);
+  const lockedApps = seed.defaultLockedApps && seed.defaultLockedApps.length > 0 ? seed.defaultLockedApps : DEFAULT_LOCKED_APPS;
 
   return {
     version: 3,

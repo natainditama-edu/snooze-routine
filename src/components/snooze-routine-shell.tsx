@@ -65,6 +65,8 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
 
   const hiddenStartedAtRef = useRef<number | null>(null);
   const lastNativeInterceptAtRef = useRef<number>(0);
+  const lockEnteredNightWindowRef = useRef<boolean>(false);
+  const lastAutoUnlockDateRef = useRef<string>("");
   const wakeLockRef = useRef<WakeLockController | null>(null);
   const dict = useMemo(() => getDictionary(state.locale), [state.locale]);
 
@@ -267,6 +269,24 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
       }
     };
   }, [showFullScreenLock]);
+
+  useEffect(() => {
+    if (!showFullScreenLock && !challengeModalOpen) return;
+
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevOverscroll = document.documentElement.style.overscrollBehavior;
+
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    document.documentElement.style.overscrollBehavior = "none";
+
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overscrollBehavior = prevOverscroll;
+    };
+  }, [challengeModalOpen, showFullScreenLock]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -484,6 +504,31 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
     showToast(dict.lockOverlay.wakeSavedToast);
   }, [appendLog, dict, handleStopMusic, showToast]);
 
+  const wakeUpMinutesOfDay = useMemo(() => {
+    const [h, m] = state.settings.bedtimeEnd.split(":").map(Number);
+    return (Number.isFinite(h) ? h : 6) * 60 + (Number.isFinite(m) ? m : 0);
+  }, [state.settings.bedtimeEnd]);
+
+  useEffect(() => {
+    if (!showFullScreenLock) {
+      lockEnteredNightWindowRef.current = false;
+      return;
+    }
+
+    if (inScheduledNightWindow) {
+      lockEnteredNightWindowRef.current = true;
+    }
+
+    const reachedWakeUpMinute = nowMinutesOfDay === wakeUpMinutesOfDay;
+    const exitedNightWindowAfterEntering = lockEnteredNightWindowRef.current && !inScheduledNightWindow;
+
+    if ((reachedWakeUpMinute || exitedNightWindowAfterEntering) && todayDateKey && lastAutoUnlockDateRef.current !== todayDateKey) {
+      lastAutoUnlockDateRef.current = todayDateKey;
+      lockEnteredNightWindowRef.current = false;
+      handleCompleteDisciplinedNight();
+    }
+  }, [handleCompleteDisciplinedNight, inScheduledNightWindow, nowMinutesOfDay, showFullScreenLock, todayDateKey, wakeUpMinutesOfDay]);
+
   const handleAddBrainDump = useCallback((text: string, category: BrainDumpCategory) => {
     const createdStamp = formatClockTime(new Date());
 
@@ -642,7 +687,10 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
     };
   }, [nowMinutesOfDay, state.settings.bedtimeStart]);
 
-  const layoutContainerClassName = useMemo(() => `mx-auto flex min-h-dvh w-full max-w-xl flex-col md:max-w-4xl ${state.onboardingCompleted ? "pb-24" : "pb-6"}`, [state.onboardingCompleted]);
+  const layoutContainerClassName = useMemo(
+    () => `mx-auto flex min-h-dvh w-full max-w-xl flex-col md:max-w-4xl ${state.onboardingCompleted ? "pb-24" : "pb-6"} ${showFullScreenLock ? "hidden" : ""}`,
+    [showFullScreenLock, state.onboardingCompleted],
+  );
 
   return (
     <I18nProvider locale={state.locale} setLocale={handleSetLocale}>
@@ -771,7 +819,6 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
             onDeleteBrainDump={handleDeleteBrainDump}
             onClearCompletedBrainDump={handleClearCompletedBrainDump}
             onRequestEmergencyUnlock={handleSocialAppAction}
-            onCompleteDisciplinedNight={handleCompleteDisciplinedNight}
           />
         )}
 

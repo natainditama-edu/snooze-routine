@@ -38,7 +38,6 @@ interface LockScreenOverlayProps {
   onDeleteBrainDump: (id: string) => void;
   onClearCompletedBrainDump: () => void;
   onRequestEmergencyUnlock: (targetApp: SocialAppId | null) => void;
-  onCompleteDisciplinedNight: () => void;
 }
 
 export const LockScreenOverlay = memo(function LockScreenOverlay({
@@ -66,7 +65,6 @@ export const LockScreenOverlay = memo(function LockScreenOverlay({
   onDeleteBrainDump,
   onClearCompletedBrainDump,
   onRequestEmergencyUnlock,
-  onCompleteDisciplinedNight,
 }: LockScreenOverlayProps) {
   const { t, format } = useI18n();
   const [innerTab, setInnerTab] = useState<OverlayTabId>("music");
@@ -89,6 +87,14 @@ export const LockScreenOverlay = memo(function LockScreenOverlay({
     [format, requiredChallenges, t],
   );
 
+  const autoUnlockNoticeLabel = useMemo(
+    () =>
+      format(t.lockOverlay.autoUnlockNotice, {
+        time: bedtimeEnd,
+      }),
+    [bedtimeEnd, format, t],
+  );
+
   const handleTabClick = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
     const nextTab = e.currentTarget.dataset.tabId as OverlayTabId | undefined;
     if (nextTab) setInnerTab(nextTab);
@@ -107,7 +113,7 @@ export const LockScreenOverlay = memo(function LockScreenOverlay({
   }, [onRequestEmergencyUnlock]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="sleep-lock-heading" className="fixed inset-0 z-40 overflow-y-auto bg-canvas text-primary">
+    <div role="dialog" aria-modal="true" aria-labelledby="sleep-lock-heading" className="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-canvas text-primary">
       <div className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-between px-4 py-6">
         <div className="space-y-4">
           <div className="rounded-xl border border-subtle bg-card p-4 space-y-2">
@@ -201,13 +207,10 @@ export const LockScreenOverlay = memo(function LockScreenOverlay({
         </div>
 
         <div className="mt-6 space-y-2.5 border-t border-subtle pt-4">
-          <button
-            type="button"
-            onClick={onCompleteDisciplinedNight}
-            className="min-h-10 w-full rounded-md border border-success bg-success/15 px-4 text-sm font-semibold text-success transition-colors duration-100 hover:bg-success/25"
-          >
-            {t.lockOverlay.wakeFinishBtn}
-          </button>
+          <div className="flex items-center justify-center gap-2 rounded-md border border-subtle bg-card px-3 py-2.5 text-center text-xs font-medium text-secondary">
+            <SystemVectorIcon name="moon-lock" className="h-4 w-4 shrink-0 text-accent" />
+            <span>{autoUnlockNoticeLabel}</span>
+          </div>
 
           <button
             type="button"

@@ -9,6 +9,7 @@ export interface NativeLockerStatus {
   overlayPermissionGranted: boolean;
   cameraGranted: boolean;
   microphoneGranted: boolean;
+  notificationsGranted: boolean;
   serviceRunning: boolean;
   interceptCount: number;
   lastBlockedPackage: string | null;
@@ -43,6 +44,7 @@ const WEB_FALLBACK_STATUS: NativeLockerStatus = {
   overlayPermissionGranted: false,
   cameraGranted: false,
   microphoneGranted: false,
+  notificationsGranted: false,
   serviceRunning: false,
   interceptCount: 0,
   lastBlockedPackage: null,

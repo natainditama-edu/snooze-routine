@@ -53,12 +53,12 @@ export const MusicPlayerSection = memo(function MusicPlayerSection({
 
   const embedHeight = useMemo(() => {
     if (parsedEmbed?.platform === "spotify") {
-      return parsedEmbed.kind === "playlist" ? 152 : 80;
+      return parsedEmbed.kind === "playlist" ? 352 : 152;
     }
     if (parsedEmbed?.platform === "applemusic") {
       return parsedEmbed.kind === "playlist" ? 450 : 175;
     }
-    return 200;
+    return 220;
   }, [parsedEmbed]);
 
   const timerStatusText = useMemo(
@@ -299,6 +299,7 @@ export const MusicPlayerSection = memo(function MusicPlayerSection({
           const selected = preset.id === activePreset?.id;
           const isCustom = preset.id.startsWith("custom-");
           const platformText = t.music.platforms[preset.platform];
+          const kindText = preset.platform === "builtin" ? null : preset.kind === "playlist" ? t.music.kindPlaylist : t.music.kindTrack;
 
           return (
             <li key={preset.id} className="flex items-center">
@@ -317,7 +318,7 @@ export const MusicPlayerSection = memo(function MusicPlayerSection({
                   </span>
                   <span className="truncate text-sm font-medium text-primary">{preset.title}</span>
                 </span>
-                <span className="shrink-0 rounded-sm bg-chip px-2 py-0.5 font-mono text-xs text-secondary">{platformText}</span>
+                <span className="shrink-0 rounded-sm bg-chip px-2 py-0.5 font-mono text-xs text-secondary">{kindText ? `${platformText} / ${kindText}` : platformText}</span>
               </button>
 
               {isCustom && (

@@ -24,7 +24,7 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
   const { locale, t, format } = useI18n();
   const baseId = useId();
 
-  const [nativeAndroid] = useState<boolean>(() => isCapacitorAndroid());
+  const [nativeAndroid, setNativeAndroid] = useState<boolean>(false);
   const [cameraPerm, setCameraPerm] = useState<SensorPermState>("checking");
   const [micPerm, setMicPerm] = useState<SensorPermState>("checking");
   const [requestingSensors, setRequestingSensors] = useState<boolean>(false);
@@ -63,7 +63,9 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
   const [isHoldingOrbit, setIsHoldingOrbit] = useState<boolean>(false);
 
   const recheckSensorPermissions = useCallback(async () => {
-    if (isCapacitorAndroid()) {
+    const runningOnAndroid = isCapacitorAndroid();
+    setNativeAndroid(runningOnAndroid);
+    if (runningOnAndroid) {
       const status = await getNativeLockerStatus();
       setCameraPerm((prev) => (status.cameraGranted ? "granted" : prev === "denied" ? "denied" : "prompt"));
       setMicPerm((prev) => (status.microphoneGranted ? "granted" : prev === "denied" ? "denied" : "prompt"));
@@ -746,8 +748,8 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
   );
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby={`${baseId}-modal-title`} className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-xs">
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-subtle bg-elevated p-4 shadow-modal space-y-4">
+    <div role="dialog" aria-modal="true" aria-labelledby={`${baseId}-modal-title`} className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-backdrop p-4 backdrop-blur-xs">
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-xl border border-subtle bg-elevated p-4 shadow-modal space-y-4">
         <div className="flex items-baseline justify-between gap-2">
           <h2 id={`${baseId}-modal-title`} className="text-lg font-semibold tracking-[-0.02em] text-primary">
             {modalTitleLabel}

@@ -5,7 +5,7 @@ import { SUPPORTED_LOCALES, useI18n } from "@/lib/i18n/context";
 import type { AppSettings, Locale, SocialAppId } from "@/lib/types";
 import { getNativeLockerStatus, openNativeOverlaySettings, openNativeUsageAccessSettings, type NativeLockerStatus } from "@/lib/utils/capacitor-bridge";
 import { dispatchPwaNotification, requestNotificationPermission } from "@/lib/utils/pwa-client";
-import { ALL_SOCIAL_APPS, SOCIAL_APP_NAMES } from "@/lib/utils/social-apps";
+import { DOOMSCROLL_SOCIAL_APPS, OPTIONAL_CHAT_APPS, SOCIAL_APP_NAMES } from "@/lib/utils/social-apps";
 import { SocialPlatformIcon } from "./social-platform-icon";
 import { SystemVectorIcon } from "./system-vector-icon";
 
@@ -32,6 +32,7 @@ export const AppSettingsView = memo(function AppSettingsView({ settings, serverK
     overlayPermissionGranted: false,
     cameraGranted: false,
     microphoneGranted: false,
+    notificationsGranted: false,
     serviceRunning: false,
     interceptCount: 0,
     lastBlockedPackage: null,
@@ -39,12 +40,17 @@ export const AppSettingsView = memo(function AppSettingsView({ settings, serverK
 
   const syncPermissions = useCallback(async () => {
     await Promise.resolve();
+    const status = await getNativeLockerStatus();
+    setNativeStatus(status);
+
+    if (status.isNativeAndroid) {
+      setNotifPerm(status.notificationsGranted ? "granted" : "default");
+      return;
+    }
+
     if (typeof window !== "undefined" && "Notification" in window) {
       setNotifPerm(Notification.permission);
     }
-
-    const status = await getNativeLockerStatus();
-    setNativeStatus(status);
   }, []);
 
   useEffect(() => {
@@ -226,30 +232,61 @@ export const AppSettingsView = memo(function AppSettingsView({ settings, serverK
         </label>
       </section>
 
-      <section className="rounded-lg border border-subtle bg-card p-4 space-y-2.5">
+      <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
         <h2 className="text-base font-semibold text-primary">{t.settings.appsTitle}</h2>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {ALL_SOCIAL_APPS.map((appId) => {
-            const selected = settings.lockedApps.includes(appId);
-            return (
-              <button
-                key={appId}
-                type="button"
-                data-app-id={appId}
-                aria-pressed={selected}
-                onClick={handleToggleLockedAppClick}
-                className={`flex h-9 items-center justify-between rounded-md border px-2.5 text-xs font-medium transition-colors duration-100 ${
-                  selected ? "border-accent bg-brand/20 text-primary" : "border-control bg-canvas text-secondary"
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <SocialPlatformIcon appId={appId} className="h-4 w-4" />
-                  <span>{SOCIAL_APP_NAMES[appId]}</span>
-                </span>
-                {selected && <SystemVectorIcon name="check" className="h-3.5 w-3.5 text-success" />}
-              </button>
-            );
-          })}
+
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-secondary">{t.settings.appsDoomscrollGroup}</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {DOOMSCROLL_SOCIAL_APPS.map((appId) => {
+              const selected = settings.lockedApps.includes(appId);
+              return (
+                <button
+                  key={appId}
+                  type="button"
+                  data-app-id={appId}
+                  aria-pressed={selected}
+                  onClick={handleToggleLockedAppClick}
+                  className={`flex h-9 items-center justify-between rounded-md border px-2.5 text-xs font-medium transition-colors duration-100 ${
+                    selected ? "border-accent bg-brand/20 text-primary" : "border-control bg-canvas text-secondary"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <SocialPlatformIcon appId={appId} className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{SOCIAL_APP_NAMES[appId]}</span>
+                  </span>
+                  {selected && <SystemVectorIcon name="check" className="h-3.5 w-3.5 shrink-0 text-success" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-2 border-t border-subtle pt-3">
+          <p className="text-xs font-medium text-secondary">{t.settings.appsOptionalChatGroup}</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {OPTIONAL_CHAT_APPS.map((appId) => {
+              const selected = settings.lockedApps.includes(appId);
+              return (
+                <button
+                  key={appId}
+                  type="button"
+                  data-app-id={appId}
+                  aria-pressed={selected}
+                  onClick={handleToggleLockedAppClick}
+                  className={`flex h-9 items-center justify-between rounded-md border px-2.5 text-xs font-medium transition-colors duration-100 ${
+                    selected ? "border-accent bg-brand/20 text-primary" : "border-control bg-canvas text-secondary"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <SocialPlatformIcon appId={appId} className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{SOCIAL_APP_NAMES[appId]}</span>
+                  </span>
+                  {selected && <SystemVectorIcon name="check" className="h-3.5 w-3.5 shrink-0 text-success" />}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 

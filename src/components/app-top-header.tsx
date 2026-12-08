@@ -31,7 +31,7 @@ export const AppTopHeader = memo(function AppTopHeader({ clockTime }: AppTopHead
   );
 
   return (
-    <header className="sticky top-0 z-20 border-b border-subtle bg-canvas px-4 py-2">
+    <header className="sticky top-0 z-20 border-b border-subtle bg-canvas px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <BrandLogoMark className="h-7 w-7 shrink-0 rounded-md" />

@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-const serverUrl = process.env.CAPACITOR_SERVER_URL?.trim();
+const serverUrl = process.env.CAPACITOR_SERVER_URL?.trim() || "https://snooze-routine.vercel.app";
 
 const config: CapacitorConfig = {
   appId: "com.snoozeroutine.app",
@@ -8,9 +8,9 @@ const config: CapacitorConfig = {
   webDir: "capacitor-shell",
   backgroundColor: "#101014",
   server: {
-    ...(serverUrl ? { url: serverUrl } : {}),
-    cleartext: true,
-    allowNavigation: ["localhost", "10.0.2.2", "192.168.*.*", "*.ngrok-free.app", "*.ngrok.app", "*.vercel.app"],
+    url: serverUrl,
+    cleartext: false,
+    allowNavigation: ["snooze-routine.vercel.app", "*.vercel.app", "localhost", "10.0.2.2"],
   },
   plugins: {
     LocalNotifications: {

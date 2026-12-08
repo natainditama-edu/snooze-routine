@@ -2,7 +2,7 @@ export type Locale = "id" | "en" | "zh" | "es" | "ja";
 
 export type NavTab = "sleep" | "stats" | "settings";
 
-export type SocialAppId = "tiktok" | "instagram" | "youtube" | "x" | "threads" | "facebook";
+export type SocialAppId = "tiktok" | "instagram" | "youtube" | "x" | "threads" | "facebook" | "reddit" | "snapchat" | "pinterest" | "twitch" | "whatsapp" | "telegram" | "discord" | "line";
 
 export type MusicPlatform = "builtin" | "spotify" | "ytmusic" | "youtube" | "applemusic" | "soundcloud" | "audio";
 

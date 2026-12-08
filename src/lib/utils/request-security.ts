@@ -15,11 +15,11 @@ const ipBuckets = new Map<string, RateBucket>();
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 25;
 
-const ALLOWED_TUNNEL_HOSTS = new Set<string>(["2977-85-155-79-10.ngrok-free.app"]);
+const ALLOWED_APP_HOSTS = new Set<string>(["snooze-routine.vercel.app"]);
 
 function isTrustedHostname(hostname: string, headersList: Headers, fallbackHostname?: string): boolean {
   const lower = hostname.toLowerCase();
-  if (ALLOWED_TUNNEL_HOSTS.has(lower) || lower.endsWith(".ngrok-free.app") || lower.endsWith(".ngrok.app")) {
+  if (ALLOWED_APP_HOSTS.has(lower)) {
     return true;
   }
 

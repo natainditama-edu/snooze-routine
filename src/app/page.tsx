@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { fetchServerBootstrap, resolveRequestLocale, type ServerBootstrapData } from "@/lib/ai/server-bootstrap";
 import { DEFAULT_LOCALE } from "@/lib/i18n/dictionaries";
 import { buildLocalizedMetadata } from "@/lib/utils/brand-metadata";
+import { DEFAULT_LOCKED_APPS } from "@/lib/utils/social-apps";
 import { DEFAULT_MUSIC_PRESETS } from "@/lib/utils/state-storage";
 import { SnoozeRoutineShell } from "@/components/snooze-routine-shell";
 
@@ -12,7 +13,7 @@ const FALLBACK_BOOTSTRAP: ServerBootstrapData = {
   serverKeysCount: 0,
   aiValidationReady: false,
   defaultMusicPresets: DEFAULT_MUSIC_PRESETS,
-  defaultLockedApps: ["tiktok", "instagram", "youtube", "x"],
+  defaultLockedApps: DEFAULT_LOCKED_APPS,
 };
 
 export async function generateMetadata(): Promise<Metadata> {

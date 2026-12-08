@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import type { Locale, MusicPreset, NavTab, SocialAppId } from "../types";
 import { LOCALE_COOKIE_NAME, resolveSupportedLocale } from "../utils/locale-detection";
+import { DEFAULT_LOCKED_APPS } from "../utils/social-apps";
 import { DEFAULT_MUSIC_PRESETS } from "../utils/state-storage";
 import { getServerConfiguredKeys } from "./token-rotator";
 
@@ -43,6 +44,6 @@ export async function fetchServerBootstrap(rawTab?: string | string[] | null): P
     serverKeysCount: configuredKeys.length,
     aiValidationReady: configuredKeys.length > 0,
     defaultMusicPresets: DEFAULT_MUSIC_PRESETS,
-    defaultLockedApps: ["tiktok", "instagram", "youtube", "x"],
+    defaultLockedApps: DEFAULT_LOCKED_APPS,
   };
 }

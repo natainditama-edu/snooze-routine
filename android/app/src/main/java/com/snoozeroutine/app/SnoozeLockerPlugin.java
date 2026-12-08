@@ -1,6 +1,7 @@
 package com.snoozeroutine.app;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.AppOpsManager;
 import android.content.Context;
 import android.content.Intent;
@@ -9,6 +10,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Process;
 import android.provider.Settings;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -72,6 +74,7 @@ public class SnoozeLockerPlugin extends Plugin {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
         );
+        result.put("notificationsGranted", hasNotificationPermission(ctx));
         result.put("serviceRunning", SnoozeLockerService.isServiceRunning());
         result.put("interceptCount", SnoozeLockerService.getInterceptCount());
         result.put("lastBlockedPackage", SnoozeLockerService.getLastBlockedPackage());
@@ -80,34 +83,37 @@ public class SnoozeLockerPlugin extends Plugin {
 
     @PluginMethod
     public void requestUsageAccess(PluginCall call) {
-        Context ctx = getContext();
-        Intent intent = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            intent.setData(Uri.parse("package:" + ctx.getPackageName()));
-            ctx.startActivity(intent);
-        } catch (Exception ignored) {
-            Intent fallback = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
-            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(fallback);
-        }
-        JSObject res = new JSObject();
-        res.put("opened", true);
-        call.resolve(res);
+        launchSettingsOnUiThread(
+            call,
+            new Intent[] {
+                new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).setData(
+                    Uri.parse("package:" + getContext().getPackageName())
+                ),
+                new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
+                new Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getContext().getPackageName())
+                ),
+            }
+        );
     }
 
     @PluginMethod
     public void requestOverlayPermission(PluginCall call) {
-        Context ctx = getContext();
-        Intent intent = new Intent(
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.parse("package:" + ctx.getPackageName())
+        launchSettingsOnUiThread(
+            call,
+            new Intent[] {
+                new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getContext().getPackageName())
+                ),
+                new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+                new Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getContext().getPackageName())
+                ),
+            }
         );
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        ctx.startActivity(intent);
-        JSObject res = new JSObject();
-        res.put("opened", true);
-        call.resolve(res);
     }
 
     @PluginMethod
@@ -139,16 +145,15 @@ public class SnoozeLockerPlugin extends Plugin {
 
     @PluginMethod
     public void openAppSettings(PluginCall call) {
-        Context ctx = getContext();
-        Intent intent = new Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.parse("package:" + ctx.getPackageName())
+        launchSettingsOnUiThread(
+            call,
+            new Intent[] {
+                new Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getContext().getPackageName())
+                ),
+            }
         );
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        ctx.startActivity(intent);
-        JSObject res = new JSObject();
-        res.put("opened", true);
-        call.resolve(res);
     }
 
     @PluginMethod
@@ -201,6 +206,42 @@ public class SnoozeLockerPlugin extends Plugin {
         JSObject res = new JSObject();
         res.put("stopped", true);
         call.resolve(res);
+    }
+
+    private void launchSettingsOnUiThread(PluginCall call, Intent[] candidates) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            JSObject res = new JSObject();
+            res.put("opened", false);
+            call.resolve(res);
+            return;
+        }
+
+        activity.runOnUiThread(() -> {
+            boolean launched = false;
+            for (Intent intent : candidates) {
+                try {
+                    activity.startActivity(intent);
+                    launched = true;
+                    break;
+                } catch (Exception ignored) {
+                    // Try next fallback Settings intent
+                }
+            }
+            JSObject res = new JSObject();
+            res.put("opened", launched);
+            call.resolve(res);
+        });
+    }
+
+    private boolean hasNotificationPermission(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return (
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            );
+        }
+        return NotificationManagerCompat.from(context).areNotificationsEnabled();
     }
 
     private boolean hasUsageStatsPermission(Context context) {

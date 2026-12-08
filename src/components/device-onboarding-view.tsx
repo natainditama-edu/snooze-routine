@@ -20,7 +20,7 @@ export const DeviceOnboardingView = memo(function DeviceOnboardingView({ bedtime
   const { t } = useI18n();
   const baseId = useId();
 
-  const [nativeAndroid] = useState<boolean>(() => isCapacitorAndroid());
+  const [nativeAndroid, setNativeAndroid] = useState<boolean>(false);
   const [cameraPerm, setCameraPerm] = useState<PermState>("prompt");
   const [micPerm, setMicPerm] = useState<PermState>("prompt");
   const [notifPerm, setNotifPerm] = useState<PermState>("prompt");
@@ -30,18 +30,23 @@ export const DeviceOnboardingView = memo(function DeviceOnboardingView({ bedtime
 
   const refreshPermissions = useCallback(async () => {
     await Promise.resolve();
-    if (typeof window !== "undefined" && "Notification" in window) {
-      if (Notification.permission === "granted") setNotifPerm("granted");
-      else if (Notification.permission === "denied") setNotifPerm("denied");
-    }
+    const runningOnAndroid = isCapacitorAndroid();
+    setNativeAndroid(runningOnAndroid);
 
-    if (isCapacitorAndroid()) {
+    if (runningOnAndroid) {
       const nativeStatus = await getNativeLockerStatus();
       if (nativeStatus.cameraGranted) setCameraPerm("granted");
       if (nativeStatus.microphoneGranted) setMicPerm("granted");
+
+      setNotifPerm((prev) => (nativeStatus.notificationsGranted ? "granted" : prev === "denied" ? "denied" : "prompt"));
       setUsagePerm(nativeStatus.usageAccessGranted ? "granted" : "prompt");
       setOverlayPerm(nativeStatus.overlayPermissionGranted ? "granted" : "prompt");
       return;
+    }
+
+    if (typeof window !== "undefined" && "Notification" in window) {
+      if (Notification.permission === "granted") setNotifPerm("granted");
+      else if (Notification.permission === "denied") setNotifPerm("denied");
     }
 
     if (typeof navigator === "undefined" || !("permissions" in navigator)) {
