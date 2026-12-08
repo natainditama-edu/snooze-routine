@@ -23,6 +23,7 @@ export interface BlockedAppInterceptEvent {
 }
 
 interface SnoozeNativeLockerPlugin {
+  getDeviceIdentifier(): Promise<{ deviceId: string | null }>;
   getNativeStatus(): Promise<NativeLockerStatus>;
   requestUsageAccess(): Promise<{ opened: boolean }>;
   requestOverlayPermission(): Promise<{ opened: boolean }>;
@@ -56,6 +57,16 @@ export function isCapacitorAndroid(): boolean {
     return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
   } catch {
     return false;
+  }
+}
+
+export async function getNativeDeviceIdentifier(): Promise<string | null> {
+  if (!isCapacitorAndroid()) return null;
+  try {
+    const res = await SnoozeNativeLocker.getDeviceIdentifier();
+    return typeof res.deviceId === "string" && res.deviceId.length >= 16 ? res.deviceId : null;
+  } catch {
+    return null;
   }
 }
 

@@ -14,18 +14,36 @@ interface AppSettingsViewProps {
   serverKeysCount: number;
   canInstallPwa: boolean;
   isStandalonePwa: boolean;
+  cloudSyncReady: boolean;
+  syncCode: string | null;
   onUpdateSettings: (partial: Partial<AppSettings>) => void;
   onInstallPwa: () => void;
+  onLinkSyncCode: (rawCode: string) => Promise<{ ok: boolean; errorCode?: string }>;
   onResetAllData: () => void;
 }
 
 const UNLOCK_GRANT_OPTIONS = [5, 10, 15, 20] as const;
 
-export const AppSettingsView = memo(function AppSettingsView({ settings, serverKeysCount, canInstallPwa, isStandalonePwa, onUpdateSettings, onInstallPwa, onResetAllData }: AppSettingsViewProps) {
+export const AppSettingsView = memo(function AppSettingsView({
+  settings,
+  serverKeysCount,
+  canInstallPwa,
+  isStandalonePwa,
+  cloudSyncReady,
+  syncCode,
+  onUpdateSettings,
+  onInstallPwa,
+  onLinkSyncCode,
+  onResetAllData,
+}: AppSettingsViewProps) {
   const { locale, setLocale, t, format } = useI18n();
   const baseId = useId();
 
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>("default");
+  const [copiedCode, setCopiedCode] = useState<boolean>(false);
+  const [linkInput, setLinkInput] = useState<string>("");
+  const [linkingCode, setLinkingCode] = useState<boolean>(false);
+  const [linkFeedback, setLinkFeedback] = useState<{ kind: "success" | "error"; message: string } | null>(null);
   const [nativeStatus, setNativeStatus] = useState<NativeLockerStatus>({
     isNativeAndroid: false,
     usageAccessGranted: false,
@@ -140,6 +158,46 @@ export const AppSettingsView = memo(function AppSettingsView({ settings, serverK
       onResetAllData();
     }
   }, [onResetAllData, t]);
+
+  const handleCopySyncCode = useCallback(() => {
+    if (!syncCode || typeof navigator === "undefined" || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(syncCode).then(() => {
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 2000);
+    });
+  }, [syncCode]);
+
+  const handleLinkInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setLinkInput(e.target.value.toUpperCase());
+    setLinkFeedback(null);
+  }, []);
+
+  const handleLinkSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!linkInput.trim() || linkingCode) return;
+
+      setLinkingCode(true);
+      setLinkFeedback(null);
+
+      try {
+        const res = await onLinkSyncCode(linkInput);
+        if (res.ok) {
+          setLinkInput("");
+          setLinkFeedback({ kind: "success", message: t.settings.linkSuccess });
+        } else if (res.errorCode === "INVALID_FORMAT") {
+          setLinkFeedback({ kind: "error", message: t.settings.linkInvalid });
+        } else if (res.errorCode === "NOT_FOUND") {
+          setLinkFeedback({ kind: "error", message: t.settings.linkNotFound });
+        } else {
+          setLinkFeedback({ kind: "error", message: t.settings.linkError });
+        }
+      } finally {
+        setLinkingCode(false);
+      }
+    },
+    [linkInput, linkingCode, onLinkSyncCode, t],
+  );
 
   const notifStatusLabel = useMemo(() => {
     if (notifPerm === "granted") return t.settings.notifAllowed;
@@ -288,6 +346,65 @@ export const AppSettingsView = memo(function AppSettingsView({ settings, serverK
             })}
           </div>
         </div>
+      </section>
+
+      <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-primary">{t.settings.cloudSyncTitle}</h2>
+          <span
+            className={`shrink-0 rounded-sm border px-2 py-0.5 font-mono text-xs font-medium ${
+              cloudSyncReady ? "border-success/50 bg-success/10 text-success" : "border-subtle bg-canvas text-secondary"
+            }`}
+          >
+            {cloudSyncReady ? t.settings.cloudSyncActive : t.settings.cloudSyncLocal}
+          </span>
+        </div>
+
+        <p className="text-xs leading-relaxed text-secondary">{t.settings.cloudSyncDesc}</p>
+
+        {syncCode && (
+          <div className="space-y-1.5">
+            <span className="block text-xs font-medium text-secondary">{t.settings.syncCodeLabel}</span>
+            <div className="flex items-center gap-2">
+              <div className="flex h-10 flex-1 items-center rounded-md border border-control bg-canvas px-3 font-mono text-sm font-semibold tracking-wider text-primary">{syncCode}</div>
+              <button type="button" onClick={handleCopySyncCode} className="h-10 shrink-0 rounded-md border border-accent bg-brand/20 px-3 text-xs font-medium text-primary hover:bg-brand/30">
+                {copiedCode ? t.settings.copiedCodeBtn : t.settings.copyCodeBtn}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {cloudSyncReady && (
+          <form onSubmit={(e) => void handleLinkSubmit(e)} className="space-y-2 border-t border-subtle pt-3">
+            <label htmlFor={`${baseId}-sync-code`} className="block text-xs font-medium text-secondary">
+              {t.settings.linkCodeLabel}
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id={`${baseId}-sync-code`}
+                type="text"
+                maxLength={16}
+                value={linkInput}
+                onChange={handleLinkInputChange}
+                placeholder={t.settings.linkCodePlaceholder}
+                className="h-9 flex-1 rounded-md border border-control bg-canvas px-2.5 py-1 font-mono text-sm uppercase text-primary placeholder-secondary"
+              />
+              <button
+                type="submit"
+                disabled={linkingCode || !linkInput.trim()}
+                className="h-9 shrink-0 rounded-md bg-brand px-3.5 text-xs font-medium text-on-brand hover:bg-brand-hover disabled:opacity-45"
+              >
+                {linkingCode ? t.settings.linkingBtn : t.settings.linkCodeBtn}
+              </button>
+            </div>
+
+            {linkFeedback && (
+              <p role={linkFeedback.kind === "success" ? "status" : "alert"} className={`text-xs font-medium ${linkFeedback.kind === "success" ? "text-success" : "text-danger"}`}>
+                {linkFeedback.message}
+              </p>
+            )}
+          </form>
+        )}
       </section>
 
       <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">

@@ -21,8 +21,11 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 @CapacitorPlugin(
     name = "SnoozeNativeLocker",
@@ -55,6 +58,24 @@ public class SnoozeLockerPlugin extends Plugin {
                 notifyListeners("blockedAppIntercepted", payload);
             }
         );
+    }
+
+    @PluginMethod
+    public void getDeviceIdentifier(PluginCall call) {
+        Context ctx = getContext();
+        String rawAndroidId = Settings.Secure.getString(
+            ctx.getContentResolver(),
+            Settings.Secure.ANDROID_ID
+        );
+        JSObject res = new JSObject();
+        if (rawAndroidId == null || rawAndroidId.trim().isEmpty()) {
+            res.put("deviceId", JSONObject.NULL);
+            call.resolve(res);
+            return;
+        }
+        String scoped = rawAndroidId.trim() + ":" + ctx.getPackageName();
+        res.put("deviceId", sha256Hex(scoped));
+        call.resolve(res);
     }
 
     @PluginMethod
@@ -232,6 +253,20 @@ public class SnoozeLockerPlugin extends Plugin {
             res.put("opened", launched);
             call.resolve(res);
         });
+    }
+
+    private String sha256Hex(String input) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private boolean hasNotificationPermission(Context context) {

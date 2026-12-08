@@ -3,8 +3,9 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ServerBootstrapData } from "@/lib/ai/server-bootstrap";
 import { I18nProvider, getDictionary } from "@/lib/i18n/context";
+import { initializeDeviceSessionAction, linkDeviceBySyncCodeAction, saveCloudStateAction } from "@/lib/storage/sync-actions";
 import type { AppSettings, BrainDumpCategory, Locale, MusicPreset, NavTab, PersistedAppState, SessionLogEntry, SocialAppId } from "@/lib/types";
-import { startNativeLockEnforcement, stopNativeLockEnforcement, subscribeNativeAppIntercept } from "@/lib/utils/capacitor-bridge";
+import { getNativeDeviceIdentifier, startNativeLockEnforcement, stopNativeLockEnforcement, subscribeNativeAppIntercept } from "@/lib/utils/capacitor-bridge";
 import { HTML_LANG_MAP, persistLocaleCookie } from "@/lib/utils/locale-detection";
 import { MellowSynthEngine, parseMusicUrl } from "@/lib/utils/music-player";
 import { acquireScreenWakeLock, dispatchPwaNotification, registerSnoozeServiceWorker, type WakeLockController } from "@/lib/utils/pwa-client";
@@ -32,15 +33,19 @@ interface SnoozeRoutineShellProps {
 }
 
 export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }: SnoozeRoutineShellProps) {
-  const [state, setState] = useState<PersistedAppState>(() =>
-    createInitialAppState({
-      initialLocale: bootstrap.initialLocale,
-      defaultMusicPresets: bootstrap.defaultMusicPresets,
-      defaultLockedApps: bootstrap.defaultLockedApps,
-    }),
+  const [state, setState] = useState<PersistedAppState>(
+    () =>
+      bootstrap.initialCloudState ??
+      createInitialAppState({
+        initialLocale: bootstrap.initialLocale,
+        defaultMusicPresets: bootstrap.defaultMusicPresets,
+        defaultLockedApps: bootstrap.defaultLockedApps,
+      }),
   );
 
   const [hydrated, setHydrated] = useState<boolean>(false);
+  const [cloudSyncReady, setCloudSyncReady] = useState<boolean>(bootstrap.cloudSyncReady);
+  const [syncCode, setSyncCode] = useState<string | null>(bootstrap.initialSyncCode);
   const [activeTab, setActiveTab] = useState<NavTab>(bootstrap.initialTab);
 
   const [nowTimestamp, setNowTimestamp] = useState<number>(0);
@@ -67,6 +72,8 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
   const lastNativeInterceptAtRef = useRef<number>(0);
   const lockEnteredNightWindowRef = useRef<boolean>(false);
   const lastAutoUnlockDateRef = useRef<string>("");
+  const cloudSyncTimerRef = useRef<number | null>(null);
+  const cloudSessionReadyRef = useRef<boolean>(false);
   const wakeLockRef = useRef<WakeLockController | null>(null);
   const dict = useMemo(() => getDictionary(state.locale), [state.locale]);
 
@@ -101,20 +108,44 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
     };
 
     const rafId = window.requestAnimationFrame(() => {
-      const loaded = loadAppState({
+      const localLoaded = loadAppState({
         initialLocale: bootstrap.initialLocale,
         defaultMusicPresets: bootstrap.defaultMusicPresets,
         defaultLockedApps: bootstrap.defaultLockedApps,
       });
 
-      setState(loaded);
-      setMusicTotalSeconds(loaded.settings.defaultSleepTimerMinutes * 60);
+      const resolvedInitial = bootstrap.initialCloudState ?? localLoaded;
+      setState(resolvedInitial);
+      saveAppState(resolvedInitial);
+      setMusicTotalSeconds(resolvedInitial.settings.defaultSleepTimerMinutes * 60);
       updateClock();
       setHydrated(true);
 
       if (window.matchMedia("(display-mode: standalone)").matches || (window.navigator as unknown as { standalone?: boolean }).standalone === true) {
         setIsStandalonePwa(true);
       }
+
+      void (async () => {
+        const nativeAndroidId = await getNativeDeviceIdentifier();
+        const session = await initializeDeviceSessionAction(nativeAndroidId ?? undefined);
+
+        cloudSessionReadyRef.current = true;
+        setCloudSyncReady(session.cloudSyncReady);
+        if (session.syncCode) {
+          setSyncCode(session.syncCode);
+        }
+
+        if (session.cloudState) {
+          setState(session.cloudState);
+          saveAppState(session.cloudState);
+          setMusicTotalSeconds(session.cloudState.settings.defaultSleepTimerMinutes * 60);
+        } else if (session.cloudSyncReady && (localLoaded.onboardingCompleted || localLoaded.brainDumpItems.length > 0 || localLoaded.currentStreak > 0)) {
+          const uploaded = await saveCloudStateAction(localLoaded);
+          if (uploaded.syncCode) {
+            setSyncCode(uploaded.syncCode);
+          }
+        }
+      })();
     });
 
     const clockInterval = window.setInterval(updateClock, 1000);
@@ -132,7 +163,7 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
       synthRef.current?.stopImmediate();
     };
-  }, [bootstrap.defaultLockedApps, bootstrap.defaultMusicPresets, bootstrap.initialLocale]);
+  }, [bootstrap.defaultLockedApps, bootstrap.defaultMusicPresets, bootstrap.initialCloudState, bootstrap.initialLocale]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -143,7 +174,26 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
       document.documentElement.lang = HTML_LANG_MAP[state.locale];
       document.title = dict.metadata.titleDefault;
     }
-  }, [state, hydrated, dict.metadata.titleDefault]);
+
+    if (!cloudSyncReady || !cloudSessionReadyRef.current) return;
+    if (cloudSyncTimerRef.current !== null) {
+      window.clearTimeout(cloudSyncTimerRef.current);
+    }
+
+    cloudSyncTimerRef.current = window.setTimeout(() => {
+      void saveCloudStateAction(state).then((res) => {
+        if (res.syncCode) {
+          setSyncCode(res.syncCode);
+        }
+      });
+    }, 800);
+
+    return () => {
+      if (cloudSyncTimerRef.current !== null) {
+        window.clearTimeout(cloudSyncTimerRef.current);
+      }
+    };
+  }, [state, hydrated, dict.metadata.titleDefault, cloudSyncReady]);
 
   const appendLog = useCallback((kind: SessionLogEntry["kind"], detail: string) => {
     const timestampSnapshot = formatClockTime(new Date());
@@ -665,6 +715,29 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
     })();
   }, [deferredInstallPrompt]);
 
+  const handleLinkSyncCode = useCallback(
+    async (rawCode: string): Promise<{ ok: boolean; errorCode?: string }> => {
+      const res = await linkDeviceBySyncCodeAction(rawCode);
+      if (res.ok) {
+        if (res.syncCode) {
+          setSyncCode(res.syncCode);
+        }
+
+        if (res.cloudState) {
+          setState(res.cloudState);
+          saveAppState(res.cloudState);
+          setMusicTotalSeconds(res.cloudState.settings.defaultSleepTimerMinutes * 60);
+        }
+
+        showToast(dict.settings.linkSuccess);
+        return { ok: true };
+      }
+
+      return { ok: false, errorCode: res.errorCode };
+    },
+    [dict.settings.linkSuccess, showToast],
+  );
+
   const handleResetAllData = useCallback(() => {
     handleStopMusic();
 
@@ -781,8 +854,11 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
                 serverKeysCount={bootstrap.serverKeysCount}
                 canInstallPwa={deferredInstallPrompt !== null}
                 isStandalonePwa={isStandalonePwa}
+                cloudSyncReady={cloudSyncReady}
+                syncCode={syncCode}
                 onUpdateSettings={handleUpdateSettings}
                 onInstallPwa={handleInstallPwa}
+                onLinkSyncCode={handleLinkSyncCode}
                 onResetAllData={handleResetAllData}
               />
             )}

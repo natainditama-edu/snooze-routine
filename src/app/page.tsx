@@ -14,6 +14,9 @@ const FALLBACK_BOOTSTRAP: ServerBootstrapData = {
   aiValidationReady: false,
   defaultMusicPresets: DEFAULT_MUSIC_PRESETS,
   defaultLockedApps: DEFAULT_LOCKED_APPS,
+  cloudSyncReady: false,
+  initialSyncCode: null,
+  initialCloudState: null,
 };
 
 export async function generateMetadata(): Promise<Metadata> {

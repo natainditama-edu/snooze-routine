@@ -1,5 +1,6 @@
 import { cookies, headers } from "next/headers";
-import type { Locale, MusicPreset, NavTab, SocialAppId } from "../types";
+import type { Locale, MusicPreset, NavTab, PersistedAppState, SocialAppId } from "../types";
+import { DEVICE_COOKIE_NAME, isCloudStorageConfigured, isValidDeviceId, readCloudDeviceSnapshot } from "../storage/cloud-store";
 import { LOCALE_COOKIE_NAME, resolveSupportedLocale } from "../utils/locale-detection";
 import { DEFAULT_LOCKED_APPS } from "../utils/social-apps";
 import { DEFAULT_MUSIC_PRESETS } from "../utils/state-storage";
@@ -12,6 +13,9 @@ export interface ServerBootstrapData {
   aiValidationReady: boolean;
   defaultMusicPresets: MusicPreset[];
   defaultLockedApps: SocialAppId[];
+  cloudSyncReady: boolean;
+  initialSyncCode: string | null;
+  initialCloudState: PersistedAppState | null;
 }
 
 const VALID_NAV_TABS = new Set<NavTab>(["sleep", "stats", "settings"]);
@@ -34,16 +38,30 @@ export async function resolveRequestLocale(): Promise<Locale> {
 }
 
 export async function fetchServerBootstrap(rawTab?: string | string[] | null): Promise<ServerBootstrapData> {
-  const initialLocale = await resolveRequestLocale();
+  const [initialLocale, cookieStore] = await Promise.all([resolveRequestLocale(), cookies()]);
   const initialTab = resolveInitialTab(rawTab);
   const configuredKeys = getServerConfiguredKeys();
+  const cloudSyncReady = isCloudStorageConfigured();
+
+  const rawDeviceId = cookieStore.get(DEVICE_COOKIE_NAME)?.value ?? null;
+  let initialSyncCode: string | null = null;
+  let initialCloudState: PersistedAppState | null = null;
+
+  if (cloudSyncReady && isValidDeviceId(rawDeviceId)) {
+    const snapshot = await readCloudDeviceSnapshot(rawDeviceId);
+    initialSyncCode = snapshot.syncCode;
+    initialCloudState = snapshot.state;
+  }
 
   return {
-    initialLocale,
+    initialLocale: initialCloudState?.locale ?? initialLocale,
     initialTab,
     serverKeysCount: configuredKeys.length,
     aiValidationReady: configuredKeys.length > 0,
     defaultMusicPresets: DEFAULT_MUSIC_PRESETS,
     defaultLockedApps: DEFAULT_LOCKED_APPS,
+    cloudSyncReady,
+    initialSyncCode,
+    initialCloudState,
   };
 }
