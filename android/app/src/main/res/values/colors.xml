@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#5E6AD2</color>
+    <color name="colorPrimaryDark">#101014</color>
+    <color name="colorAccent">#5E6AD2</color>
+    <color name="snooze_canvas">#101014</color>
+    <color name="snooze_card">#1B1B25</color>
+    <color name="snooze_elevated">#1F1F2E</color>
+    <color name="snooze_border">#2C2C3A</color>
+    <color name="snooze_brand">#5E6AD2</color>
+    <color name="snooze_brand_stroke">#6E79D6</color>
+    <color name="snooze_accent">#8A94F0</color>
+    <color name="snooze_success">#3DD68C</color>
+    <color name="snooze_text_primary">#F1F1F4</color>
+</resources>
