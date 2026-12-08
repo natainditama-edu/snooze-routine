@@ -5,9 +5,7 @@ import { createJsonErrorResponse, createJsonSuccessResponse } from "@/lib/utils/
 import { checkRateLimit, parseAndValidateAiPayload, verifySameOriginRequest } from "@/lib/utils/request-security";
 
 const MAX_PAYLOAD_CHARACTERS = 2_200_000;
-
 const SUPPORTED_CHALLENGES: readonly ChallengeType[] = ["typing_oath", "camera_pose", "mic_humming", "orbit_object", "camera_sway"];
-
 const SUPPORTED_LOCALES: readonly Locale[] = ["id", "en", "zh", "es", "ja"];
 
 export async function GET() {

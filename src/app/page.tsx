@@ -4,7 +4,7 @@ import { fetchServerBootstrap, resolveRequestLocale, type ServerBootstrapData } 
 import { DEFAULT_LOCALE } from "@/lib/i18n/dictionaries";
 import { buildLocalizedMetadata } from "@/lib/utils/brand-metadata";
 import { DEFAULT_MUSIC_PRESETS } from "@/lib/utils/state-storage";
-import { SnoozeRoutineShell } from "@/src/components/snooze-routine-shell";
+import { SnoozeRoutineShell } from "@/components/snooze-routine-shell";
 
 const FALLBACK_BOOTSTRAP: ServerBootstrapData = {
   initialLocale: DEFAULT_LOCALE,

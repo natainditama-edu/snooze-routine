@@ -8,15 +8,17 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("push", (event) => {
   if (!event.data) return;
+
   try {
     const payload = event.data.json();
     const title = payload.title || "SnoozeRoutine";
     const options = {
       body: payload.body || "Waktunya istirahat malam.",
-      icon: "/icon-192.svg",
-      badge: "/icon-192.svg",
+      icon: "/icon-192.png",
+      badge: "/badge-96.png",
       vibrate: [120, 60, 120],
     };
+
     event.waitUntil(self.registration.showNotification(title, options));
   } catch {
     // Ignore malformed push payload
@@ -32,9 +34,11 @@ self.addEventListener("notificationclick", (event) => {
           return client.focus();
         }
       }
+
       if (self.clients.openWindow) {
         return self.clients.openWindow("/");
       }
+
       return undefined;
     }),
   );

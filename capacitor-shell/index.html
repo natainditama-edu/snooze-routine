@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>SnoozeRoutine</title>
+    <style>
+      :root {
+        --bg-canvas: #101014;
+        --bg-card: #1b1b25;
+        --brand: #5e6ad2;
+        --brand-hover: #4e5bbf;
+        --text-primary: #f1f1f4;
+        --text-secondary: #9ca1ab;
+        --border-subtle: #2c2c3a;
+        --border-control: #626675;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 400px;
+        background: var(--bg-card);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        padding: 20px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 18px;
+      }
+      p {
+        margin: 0 0 14px;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--text-secondary);
+      }
+      label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+      input {
+        width: 100%;
+        height: 36px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--border-control);
+        background: var(--bg-canvas);
+        color: var(--text-primary);
+        font-size: 13px;
+      }
+      button {
+        margin-top: 12px;
+        width: 100%;
+        height: 40px;
+        border: 0;
+        border-radius: 6px;
+        background: var(--brand);
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>SnoozeRoutine Native Shell</h1>
+      <p>
+        Masukkan URL server Next.js SnoozeRoutine (contoh: URL tunnel ngrok atau
+        IP lokal jaringan Wi-Fi) untuk memuat antarmuka dengan jembatan native
+        Android.
+      </p>
+      <form id="connect-form">
+        <label for="server-url">URL Server Aplikasi</label>
+        <input
+          id="server-url"
+          type="url"
+          required
+          placeholder="https://2977-85-155-79-10.ngrok-free.app"
+        />
+        <button type="submit">Hubungkan ke SnoozeRoutine</button>
+      </form>
+    </main>
+    <script>
+      (function () {
+        var KEY = "snooze_capacitor_server_url";
+        var input = document.getElementById("server-url");
+        var saved = localStorage.getItem(KEY) || "https://2977-85-155-79-10.ngrok-free.app";
+        input.value = saved;
+        document
+          .getElementById("connect-form")
+          .addEventListener("submit", function (e) {
+            e.preventDefault();
+            var url = input.value.trim();
+            if (!url) return;
+            localStorage.setItem(KEY, url);
+            window.location.replace(url);
+          });
+      })();
+    </script>
+  </body>
+</html>
