@@ -32,11 +32,20 @@ export interface SaveCloudStateResult {
   updatedAt: number;
 }
 
+export interface PullCloudStateResult {
+  ok: boolean;
+  changed: boolean;
+  syncCode: string | null;
+  updatedAt: number | null;
+  cloudState: PersistedAppState | null;
+}
+
 export interface LinkSyncCodeResult {
   ok: boolean;
   errorCode?: "INVALID_FORMAT" | "NOT_FOUND" | "RATE_LIMITED" | "UNAVAILABLE";
   deviceId?: string;
   syncCode?: string;
+  updatedAt?: number | null;
   cloudState?: PersistedAppState | null;
 }
 
@@ -130,6 +139,42 @@ export async function saveCloudStateAction(state: PersistedAppState): Promise<Sa
   return writeCloudDeviceState(deviceId, state);
 }
 
+export async function pullCloudStateAction(knownUpdatedAt = 0): Promise<PullCloudStateResult> {
+  const headerStore = await headers();
+  if (!verifySameOriginHeaders(headerStore) || !isCloudStorageConfigured()) {
+    return {
+      ok: false,
+      changed: false,
+      syncCode: null,
+      updatedAt: null,
+      cloudState: null,
+    };
+  }
+
+  const cookieStore = await cookies();
+  const deviceId = cookieStore.get(DEVICE_COOKIE_NAME)?.value;
+  if (!isValidDeviceId(deviceId)) {
+    return {
+      ok: true,
+      changed: false,
+      syncCode: null,
+      updatedAt: null,
+      cloudState: null,
+    };
+  }
+
+  const snapshot = await readCloudDeviceSnapshot(deviceId);
+  const hasNewer = snapshot.state !== null && typeof snapshot.updatedAt === "number" && snapshot.updatedAt > knownUpdatedAt;
+
+  return {
+    ok: true,
+    changed: hasNewer,
+    syncCode: snapshot.syncCode,
+    updatedAt: snapshot.updatedAt,
+    cloudState: hasNewer ? snapshot.state : null,
+  };
+}
+
 export async function linkDeviceBySyncCodeAction(rawCode: string): Promise<LinkSyncCodeResult> {
   const headerStore = await headers();
   if (!verifySameOriginHeaders(headerStore)) {
@@ -166,6 +211,7 @@ export async function linkDeviceBySyncCodeAction(rawCode: string): Promise<LinkS
     ok: true,
     deviceId: resolved.deviceId,
     syncCode: resolved.syncCode,
+    updatedAt: snapshot.updatedAt,
     cloudState: snapshot.state,
   };
 }

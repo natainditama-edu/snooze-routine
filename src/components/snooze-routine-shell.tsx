@@ -3,7 +3,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ServerBootstrapData } from "@/lib/ai/server-bootstrap";
 import { I18nProvider, getDictionary } from "@/lib/i18n/context";
-import { initializeDeviceSessionAction, linkDeviceBySyncCodeAction, saveCloudStateAction } from "@/lib/storage/sync-actions";
+import { initializeDeviceSessionAction, linkDeviceBySyncCodeAction, pullCloudStateAction, saveCloudStateAction } from "@/lib/storage/sync-actions";
 import type { AppSettings, BrainDumpCategory, Locale, MusicPreset, NavTab, PersistedAppState, SessionLogEntry, SocialAppId } from "@/lib/types";
 import { getNativeDeviceIdentifier, startNativeLockEnforcement, stopNativeLockEnforcement, subscribeNativeAppIntercept } from "@/lib/utils/capacitor-bridge";
 import { HTML_LANG_MAP, persistLocaleCookie } from "@/lib/utils/locale-detection";
@@ -11,7 +11,7 @@ import { MellowSynthEngine, parseMusicUrl } from "@/lib/utils/music-player";
 import { acquireScreenWakeLock, dispatchPwaNotification, registerSnoozeServiceWorker, type WakeLockController } from "@/lib/utils/pwa-client";
 import { getRequiredChallengeCount, upsertDailyRecord } from "@/lib/utils/sleep-metrics";
 import { SOCIAL_APP_NAMES, SOCIAL_APP_URLS } from "@/lib/utils/social-apps";
-import { createInitialAppState, loadAppState, saveAppState } from "@/lib/utils/state-storage";
+import { createInitialAppState } from "@/lib/utils/state-storage";
 import { formatClockTime, formatLocalDateKey, formatRemainingMilliseconds, getMinutesUntilBedtime, isWithinBedtime } from "@/lib/utils/time-format";
 import { AppSettingsView } from "./app-settings-view";
 import { AppTopHeader } from "./app-top-header";
@@ -48,7 +48,7 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
   const [syncCode, setSyncCode] = useState<string | null>(bootstrap.initialSyncCode);
   const [activeTab, setActiveTab] = useState<NavTab>(bootstrap.initialTab);
 
-  const [nowTimestamp, setNowTimestamp] = useState<number>(0);
+  const [nowTimestamp, setNowTimestamp] = useState<number>(bootstrap.serverNowTimestamp);
   const [todayDateKey, setTodayDateKey] = useState<string>("");
   const [clockTime, setClockTime] = useState<string>("--:--:--");
   const [nowMinutesOfDay, setNowMinutesOfDay] = useState<number>(22 * 60);
@@ -62,7 +62,7 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
   const synthRef = useRef<MellowSynthEngine | null>(null);
   const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
   const [musicRemainingSeconds, setMusicRemainingSeconds] = useState<number>(0);
-  const [musicTotalSeconds, setMusicTotalSeconds] = useState<number>(30 * 60);
+  const [musicTotalSeconds, setMusicTotalSeconds] = useState<number>(() => (bootstrap.initialCloudState?.settings.defaultSleepTimerMinutes ?? 30) * 60);
   const [musicTimerFinished, setMusicTimerFinished] = useState<boolean>(false);
 
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -73,7 +73,11 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
   const lockEnteredNightWindowRef = useRef<boolean>(false);
   const lastAutoUnlockDateRef = useRef<string>("");
   const cloudSyncTimerRef = useRef<number | null>(null);
-  const cloudSessionReadyRef = useRef<boolean>(false);
+  const cloudSessionReadyRef = useRef<boolean>(bootstrap.hasDeviceCookie && Boolean(bootstrap.initialSyncCode));
+  const lastCloudUpdatedAtRef = useRef<number>(bootstrap.initialCloudUpdatedAt ?? 0);
+  const skipNextCloudSaveRef = useRef<boolean>(true);
+  const isSavingCloudRef = useRef<boolean>(false);
+  const lastLockSignatureRef = useRef<string>(`${state.onboardingCompleted}|${state.isLockActive}|${state.unlockedUntilTimestamp}|${state.bolosCount}`);
   const wakeLockRef = useRef<WakeLockController | null>(null);
   const dict = useMemo(() => getDictionary(state.locale), [state.locale]);
 
@@ -108,16 +112,6 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
     };
 
     const rafId = window.requestAnimationFrame(() => {
-      const localLoaded = loadAppState({
-        initialLocale: bootstrap.initialLocale,
-        defaultMusicPresets: bootstrap.defaultMusicPresets,
-        defaultLockedApps: bootstrap.defaultLockedApps,
-      });
-
-      const resolvedInitial = bootstrap.initialCloudState ?? localLoaded;
-      setState(resolvedInitial);
-      saveAppState(resolvedInitial);
-      setMusicTotalSeconds(resolvedInitial.settings.defaultSleepTimerMinutes * 60);
       updateClock();
       setHydrated(true);
 
@@ -125,27 +119,25 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
         setIsStandalonePwa(true);
       }
 
-      void (async () => {
-        const nativeAndroidId = await getNativeDeviceIdentifier();
-        const session = await initializeDeviceSessionAction(nativeAndroidId ?? undefined);
+      if (!bootstrap.hasDeviceCookie || !bootstrap.initialSyncCode) {
+        void (async () => {
+          const nativeAndroidId = await getNativeDeviceIdentifier();
+          const session = await initializeDeviceSessionAction(nativeAndroidId ?? undefined);
 
-        cloudSessionReadyRef.current = true;
-        setCloudSyncReady(session.cloudSyncReady);
-        if (session.syncCode) {
-          setSyncCode(session.syncCode);
-        }
-
-        if (session.cloudState) {
-          setState(session.cloudState);
-          saveAppState(session.cloudState);
-          setMusicTotalSeconds(session.cloudState.settings.defaultSleepTimerMinutes * 60);
-        } else if (session.cloudSyncReady && (localLoaded.onboardingCompleted || localLoaded.brainDumpItems.length > 0 || localLoaded.currentStreak > 0)) {
-          const uploaded = await saveCloudStateAction(localLoaded);
-          if (uploaded.syncCode) {
-            setSyncCode(uploaded.syncCode);
+          cloudSessionReadyRef.current = true;
+          setCloudSyncReady(session.cloudSyncReady);
+          if (session.syncCode) {
+            setSyncCode(session.syncCode);
           }
-        }
-      })();
+
+          if (session.cloudState) {
+            lastCloudUpdatedAtRef.current = session.updatedAt ?? Date.now();
+            skipNextCloudSaveRef.current = true;
+            setState(session.cloudState);
+            setMusicTotalSeconds(session.cloudState.settings.defaultSleepTimerMinutes * 60);
+          }
+        })();
+      }
     });
 
     const clockInterval = window.setInterval(updateClock, 1000);
@@ -163,11 +155,10 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
       synthRef.current?.stopImmediate();
     };
-  }, [bootstrap.defaultLockedApps, bootstrap.defaultMusicPresets, bootstrap.initialCloudState, bootstrap.initialLocale]);
+  }, [bootstrap.hasDeviceCookie, bootstrap.initialSyncCode]);
 
   useEffect(() => {
     if (!hydrated) return;
-    saveAppState(state);
     persistLocaleCookie(state.locale);
 
     if (typeof document !== "undefined") {
@@ -175,18 +166,43 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
       document.title = dict.metadata.titleDefault;
     }
 
+    const nextLockSignature = `${state.onboardingCompleted}|${state.isLockActive}|${state.unlockedUntilTimestamp}|${state.bolosCount}`;
+    const isCriticalStateChange = nextLockSignature !== lastLockSignatureRef.current;
+    lastLockSignatureRef.current = nextLockSignature;
+
+    if (skipNextCloudSaveRef.current) {
+      skipNextCloudSaveRef.current = false;
+      return;
+    }
+
     if (!cloudSyncReady || !cloudSessionReadyRef.current) return;
     if (cloudSyncTimerRef.current !== null) {
       window.clearTimeout(cloudSyncTimerRef.current);
+      cloudSyncTimerRef.current = null;
     }
 
-    cloudSyncTimerRef.current = window.setTimeout(() => {
-      void saveCloudStateAction(state).then((res) => {
-        if (res.syncCode) {
-          setSyncCode(res.syncCode);
-        }
-      });
-    }, 800);
+    const pushStateToCloud = () => {
+      isSavingCloudRef.current = true;
+      void saveCloudStateAction(state)
+        .then((res) => {
+          if (res.ok) {
+            lastCloudUpdatedAtRef.current = res.updatedAt;
+          }
+          if (res.syncCode) {
+            setSyncCode(res.syncCode);
+          }
+        })
+        .finally(() => {
+          isSavingCloudRef.current = false;
+        });
+    };
+
+    if (isCriticalStateChange) {
+      pushStateToCloud();
+      return;
+    }
+
+    cloudSyncTimerRef.current = window.setTimeout(pushStateToCloud, 350);
 
     return () => {
       if (cloudSyncTimerRef.current !== null) {
@@ -194,6 +210,46 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
       }
     };
   }, [state, hydrated, dict.metadata.titleDefault, cloudSyncReady]);
+
+  useEffect(() => {
+    if (!hydrated || !cloudSyncReady) return;
+
+    const pullLatestFromCloud = () => {
+      if (!cloudSessionReadyRef.current || isSavingCloudRef.current || document.visibilityState !== "visible") {
+        return;
+      }
+
+      void pullCloudStateAction(lastCloudUpdatedAtRef.current).then((res) => {
+        if (res.syncCode) {
+          setSyncCode(res.syncCode);
+        }
+
+        if (res.ok && res.changed && res.cloudState) {
+          lastCloudUpdatedAtRef.current = res.updatedAt ?? Date.now();
+          skipNextCloudSaveRef.current = true;
+          setNowTimestamp(Date.now());
+          setState(res.cloudState);
+          setMusicTotalSeconds(res.cloudState.settings.defaultSleepTimerMinutes * 60);
+        }
+      });
+    };
+
+    const pollInterval = window.setInterval(pullLatestFromCloud, 5000);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        pullLatestFromCloud();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", pullLatestFromCloud);
+
+    return () => {
+      window.clearInterval(pollInterval);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", pullLatestFromCloud);
+    };
+  }, [cloudSyncReady, hydrated]);
 
   const appendLog = useCallback((kind: SessionLogEntry["kind"], detail: string) => {
     const timestampSnapshot = formatClockTime(new Date());
@@ -270,7 +326,7 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
     return () => window.clearInterval(timer);
   }, [isMusicPlaying, state.musicPresets, state.selectedMusicId, appendLog, dict]);
 
-  const isTemporarilyUnlocked = useMemo(() => hydrated && state.unlockedUntilTimestamp !== null && nowTimestamp < state.unlockedUntilTimestamp, [hydrated, nowTimestamp, state.unlockedUntilTimestamp]);
+  const isTemporarilyUnlocked = useMemo(() => state.unlockedUntilTimestamp !== null && nowTimestamp < state.unlockedUntilTimestamp, [nowTimestamp, state.unlockedUntilTimestamp]);
   const temporaryUnlockCountdown = useMemo(() => {
     if (!isTemporarilyUnlocked || state.unlockedUntilTimestamp === null) {
       return null;
@@ -285,10 +341,7 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
   );
 
   const isNightRestrictionActive = useMemo(() => state.isLockActive || inScheduledNightWindow, [inScheduledNightWindow, state.isLockActive]);
-  const showFullScreenLock = useMemo(
-    () => hydrated && state.onboardingCompleted && state.isLockActive && !isTemporarilyUnlocked,
-    [hydrated, isTemporarilyUnlocked, state.isLockActive, state.onboardingCompleted],
-  );
+  const showFullScreenLock = useMemo(() => state.onboardingCompleted && state.isLockActive && !isTemporarilyUnlocked, [isTemporarilyUnlocked, state.isLockActive, state.onboardingCompleted]);
 
   const statsReferenceTimestamp = useMemo(() => {
     if (!todayDateKey) return 0;
@@ -719,13 +772,19 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
     async (rawCode: string): Promise<{ ok: boolean; errorCode?: string }> => {
       const res = await linkDeviceBySyncCodeAction(rawCode);
       if (res.ok) {
+        cloudSessionReadyRef.current = true;
         if (res.syncCode) {
           setSyncCode(res.syncCode);
         }
 
         if (res.cloudState) {
+          lastCloudUpdatedAtRef.current = res.updatedAt ?? Date.now();
+          skipNextCloudSaveRef.current = true;
+          setNowTimestamp(Date.now());
+          setChallengeModalOpen(false);
+          setTargetSocialApp(null);
+          persistLocaleCookie(res.cloudState.locale);
           setState(res.cloudState);
-          saveAppState(res.cloudState);
           setMusicTotalSeconds(res.cloudState.settings.defaultSleepTimerMinutes * 60);
         }
 
@@ -740,15 +799,17 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
 
   const handleResetAllData = useCallback(() => {
     handleStopMusic();
+    setChallengeModalOpen(false);
+    setTargetSocialApp(null);
 
-    setState((prev) =>
-      createInitialAppState({
-        initialLocale: prev.locale,
-        defaultMusicPresets: bootstrap.defaultMusicPresets,
-        defaultLockedApps: bootstrap.defaultLockedApps,
-      }),
-    );
-  }, [bootstrap.defaultLockedApps, bootstrap.defaultMusicPresets, handleStopMusic]);
+    const freshState = createInitialAppState({
+      initialLocale: state.locale,
+      defaultMusicPresets: bootstrap.defaultMusicPresets,
+      defaultLockedApps: bootstrap.defaultLockedApps,
+    });
+
+    setState(freshState);
+  }, [bootstrap.defaultLockedApps, bootstrap.defaultMusicPresets, handleStopMusic, state.locale]);
 
   const requiredChallenges = useMemo(() => getRequiredChallengeCount(state.bolosCount), [state.bolosCount]);
   const bedtimeCountdown = useMemo(() => {

@@ -14,8 +14,11 @@ export interface ServerBootstrapData {
   defaultMusicPresets: MusicPreset[];
   defaultLockedApps: SocialAppId[];
   cloudSyncReady: boolean;
+  hasDeviceCookie: boolean;
   initialSyncCode: string | null;
+  initialCloudUpdatedAt: number | null;
   initialCloudState: PersistedAppState | null;
+  serverNowTimestamp: number;
 }
 
 const VALID_NAV_TABS = new Set<NavTab>(["sleep", "stats", "settings"]);
@@ -44,12 +47,15 @@ export async function fetchServerBootstrap(rawTab?: string | string[] | null): P
   const cloudSyncReady = isCloudStorageConfigured();
 
   const rawDeviceId = cookieStore.get(DEVICE_COOKIE_NAME)?.value ?? null;
+  const hasDeviceCookie = isValidDeviceId(rawDeviceId);
   let initialSyncCode: string | null = null;
+  let initialCloudUpdatedAt: number | null = null;
   let initialCloudState: PersistedAppState | null = null;
 
-  if (cloudSyncReady && isValidDeviceId(rawDeviceId)) {
+  if (cloudSyncReady && hasDeviceCookie && rawDeviceId) {
     const snapshot = await readCloudDeviceSnapshot(rawDeviceId);
     initialSyncCode = snapshot.syncCode;
+    initialCloudUpdatedAt = snapshot.updatedAt;
     initialCloudState = snapshot.state;
   }
 
@@ -61,7 +67,10 @@ export async function fetchServerBootstrap(rawTab?: string | string[] | null): P
     defaultMusicPresets: DEFAULT_MUSIC_PRESETS,
     defaultLockedApps: DEFAULT_LOCKED_APPS,
     cloudSyncReady,
+    hasDeviceCookie,
     initialSyncCode,
+    initialCloudUpdatedAt,
     initialCloudState,
+    serverNowTimestamp: Date.now(),
   };
 }

@@ -2,8 +2,6 @@ import type { Locale, MusicPreset, PersistedAppState, SocialAppId } from "../typ
 import { isValidLocale } from "./locale-detection";
 import { ALL_SOCIAL_APPS, DEFAULT_LOCKED_APPS } from "./social-apps";
 
-export const STORAGE_KEY = "snooze_routine_state_v3";
-
 const VALID_APPS = new Set<SocialAppId>(ALL_SOCIAL_APPS);
 const TIME_HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
@@ -148,28 +146,4 @@ export function sanitizePersistedAppState(raw: unknown, seed: InitialStateSeed =
     isLockActive: Boolean(parsed.isLockActive),
     unlockedUntilTimestamp: typeof parsed.unlockedUntilTimestamp === "number" && Number.isFinite(parsed.unlockedUntilTimestamp) ? parsed.unlockedUntilTimestamp : null,
   };
-}
-
-export function loadAppState(seed: InitialStateSeed = {}): PersistedAppState {
-  if (typeof window === "undefined") {
-    return createInitialAppState(seed);
-  }
-
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialAppState(seed);
-
-    return sanitizePersistedAppState(JSON.parse(raw), seed);
-  } catch {
-    return createInitialAppState(seed);
-  }
-}
-
-export function saveAppState(state: PersistedAppState): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore localStorage quota failure
-  }
 }
