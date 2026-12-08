@@ -136,27 +136,27 @@ export const SleepSchedulePanel = memo(function SleepSchedulePanel({
           <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
             <h2 className="text-base font-semibold tracking-[-0.02em] text-primary">{t.sleepView.appsTitle}</h2>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {lockedApps.map((appId) => (
                 <button
                   key={appId}
                   type="button"
                   data-app-id={appId}
                   onClick={handleSocialAppButtonClick}
-                  className="flex min-h-10 items-center justify-between rounded-md border border-control bg-canvas px-3 py-1.5 text-xs font-medium text-primary transition-colors duration-100 hover:border-primary active:bg-elevated"
+                  className="flex min-h-10 items-center justify-between gap-2 rounded-md border border-control bg-canvas px-3 py-1.5 text-xs font-medium text-primary transition-colors duration-100 hover:border-primary active:bg-elevated"
                 >
-                  <span className="flex items-center gap-2">
-                    <SocialPlatformIcon appId={appId} className="h-4 w-4 text-accent" />
-                    <span>{SOCIAL_APP_NAMES[appId]}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <SocialPlatformIcon appId={appId} className="h-4 w-4 shrink-0 text-accent" />
+                    <span className="truncate">{SOCIAL_APP_NAMES[appId]}</span>
                   </span>
                   {lockedNow ? (
-                    <span className="inline-flex items-center gap-1 font-mono text-xs text-danger">
-                      <SystemVectorIcon name="lock" className="h-3.5 w-3.5" />
+                    <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs text-danger">
+                      <SystemVectorIcon name="lock" className="h-3.5 w-3.5 shrink-0" />
                       <span>{t.sleepView.lockedBadge}</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 font-mono text-xs text-success">
-                      <SystemVectorIcon name="unlock" className="h-3.5 w-3.5" />
+                    <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs text-success">
+                      <SystemVectorIcon name="unlock" className="h-3.5 w-3.5 shrink-0" />
                       <span>{t.sleepView.openBadge}</span>
                     </span>
                   )}

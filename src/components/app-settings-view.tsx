@@ -3,6 +3,7 @@
 import React, { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { SUPPORTED_LOCALES, useI18n } from "@/lib/i18n/context";
 import type { AppSettings, Locale, SocialAppId } from "@/lib/types";
+import { getNativeLockerStatus, openNativeOverlaySettings, openNativeUsageAccessSettings, type NativeLockerStatus } from "@/lib/utils/capacitor-bridge";
 import { dispatchPwaNotification, requestNotificationPermission } from "@/lib/utils/pwa-client";
 import { ALL_SOCIAL_APPS, SOCIAL_APP_NAMES } from "@/lib/utils/social-apps";
 import { SocialPlatformIcon } from "./social-platform-icon";
@@ -25,16 +26,46 @@ export const AppSettingsView = memo(function AppSettingsView({ settings, serverK
   const baseId = useId();
 
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>("default");
+  const [nativeStatus, setNativeStatus] = useState<NativeLockerStatus>({
+    isNativeAndroid: false,
+    usageAccessGranted: false,
+    overlayPermissionGranted: false,
+    cameraGranted: false,
+    microphoneGranted: false,
+    serviceRunning: false,
+    interceptCount: 0,
+    lastBlockedPackage: null,
+  });
+
+  const syncPermissions = useCallback(async () => {
+    await Promise.resolve();
+    if (typeof window !== "undefined" && "Notification" in window) {
+      setNotifPerm(Notification.permission);
+    }
+
+    const status = await getNativeLockerStatus();
+    setNativeStatus(status);
+  }, []);
 
   useEffect(() => {
-    const syncPermission = async () => {
-      await Promise.resolve();
-      if (typeof window !== "undefined" && "Notification" in window) {
-        setNotifPerm(Notification.permission);
+    void syncPermissions();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void syncPermissions();
       }
     };
 
-    void syncPermission();
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, [syncPermissions]);
+
+  const handleOpenUsageAccess = useCallback(() => {
+    void openNativeUsageAccessSettings();
+  }, []);
+
+  const handleOpenOverlayAccess = useCallback(() => {
+    void openNativeOverlaySettings();
   }, []);
 
   const handleLocaleButtonClick = useCallback(
@@ -220,6 +251,47 @@ export const AppSettingsView = memo(function AppSettingsView({ settings, serverK
             );
           })}
         </div>
+      </section>
+
+      <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">
+        <h2 className="text-base font-semibold text-primary">{t.settings.nativeLockTitle}</h2>
+
+        {nativeStatus.isNativeAndroid ? (
+          <div className="space-y-2.5">
+            {nativeStatus.usageAccessGranted && nativeStatus.overlayPermissionGranted && (
+              <p className="flex items-center gap-2 rounded-md border border-success bg-success/10 px-3 py-2 text-xs font-medium text-success">
+                <SystemVectorIcon name="check" className="h-3.5 w-3.5 shrink-0" />
+                <span>{t.settings.nativeLockReady}</span>
+              </p>
+            )}
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={handleOpenUsageAccess}
+                className={`flex min-h-10 items-center justify-between gap-2 rounded-md border px-3 text-xs font-medium ${
+                  nativeStatus.usageAccessGranted ? "border-success/50 bg-success/10 text-success" : "border-control bg-canvas text-primary hover:border-primary"
+                }`}
+              >
+                <span>{t.settings.nativeUsageBtn}</span>
+                {nativeStatus.usageAccessGranted && <SystemVectorIcon name="check" className="h-3.5 w-3.5 shrink-0" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenOverlayAccess}
+                className={`flex min-h-10 items-center justify-between gap-2 rounded-md border px-3 text-xs font-medium ${
+                  nativeStatus.overlayPermissionGranted ? "border-success/50 bg-success/10 text-success" : "border-control bg-canvas text-primary hover:border-primary"
+                }`}
+              >
+                <span>{t.settings.nativeOverlayBtn}</span>
+                {nativeStatus.overlayPermissionGranted && <SystemVectorIcon name="check" className="h-3.5 w-3.5 shrink-0" />}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="rounded-md border border-subtle bg-canvas px-3 py-2 text-xs leading-relaxed text-secondary">{t.settings.pwaModeHint}</p>
+        )}
       </section>
 
       <section className="rounded-lg border border-subtle bg-card p-4 space-y-3">

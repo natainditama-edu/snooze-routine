@@ -14,8 +14,11 @@ export const BRAND_COLORS = {
 } as const;
 
 export const BRAND_ICON_PATHS = {
-  icon192: "/icon-192.svg",
-  icon512: "/icon-512.svg",
+  icon192Svg: "/icon-192.svg",
+  icon512Svg: "/icon-512.svg",
+  icon192Png: "/icon-192.png",
+  icon512Png: "/icon-512.png",
+  badge96Png: "/badge-96.png",
 } as const;
 
 export function resolveMetadataBase(): URL {
@@ -74,33 +77,38 @@ export function buildLocalizedMetadata(locale: Locale): Metadata {
     icons: {
       icon: [
         {
-          url: BRAND_ICON_PATHS.icon192,
+          url: BRAND_ICON_PATHS.icon192Png,
           sizes: "192x192",
-          type: "image/svg+xml",
+          type: "image/png",
         },
         {
-          url: BRAND_ICON_PATHS.icon512,
+          url: BRAND_ICON_PATHS.icon512Png,
           sizes: "512x512",
+          type: "image/png",
+        },
+        {
+          url: BRAND_ICON_PATHS.icon192Svg,
+          sizes: "192x192",
           type: "image/svg+xml",
         },
       ],
       shortcut: [
         {
-          url: BRAND_ICON_PATHS.icon192,
+          url: BRAND_ICON_PATHS.icon192Png,
           sizes: "192x192",
-          type: "image/svg+xml",
+          type: "image/png",
         },
       ],
       apple: [
         {
-          url: BRAND_ICON_PATHS.icon192,
+          url: BRAND_ICON_PATHS.icon192Png,
           sizes: "192x192",
-          type: "image/svg+xml",
+          type: "image/png",
         },
         {
-          url: BRAND_ICON_PATHS.icon512,
+          url: BRAND_ICON_PATHS.icon512Png,
           sizes: "512x512",
-          type: "image/svg+xml",
+          type: "image/png",
         },
       ],
     },
@@ -113,11 +121,11 @@ export function buildLocalizedMetadata(locale: Locale): Metadata {
       alternateLocale: alternateOgLocales,
       images: [
         {
-          url: BRAND_ICON_PATHS.icon512,
+          url: BRAND_ICON_PATHS.icon512Png,
           width: 512,
           height: 512,
           alt: meta.ogImageAlt,
-          type: "image/svg+xml",
+          type: "image/png",
         },
       ],
     },
@@ -125,7 +133,7 @@ export function buildLocalizedMetadata(locale: Locale): Metadata {
       card: "summary",
       title: meta.ogTitle,
       description: meta.ogDescription,
-      images: [BRAND_ICON_PATHS.icon512],
+      images: [BRAND_ICON_PATHS.icon512Png],
     },
     robots: {
       index: true,
@@ -155,22 +163,40 @@ export function buildLocalizedManifest(locale: Locale): MetadataRoute.Manifest {
     prefer_related_applications: false,
     icons: [
       {
-        src: BRAND_ICON_PATHS.icon192,
+        src: BRAND_ICON_PATHS.icon192Png,
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "any",
+      },
+      {
+        src: BRAND_ICON_PATHS.icon512Png,
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "any",
+      },
+      {
+        src: BRAND_ICON_PATHS.icon512Png,
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
+      {
+        src: BRAND_ICON_PATHS.badge96Png,
+        sizes: "96x96",
+        type: "image/png",
+        purpose: "monochrome",
+      },
+      {
+        src: BRAND_ICON_PATHS.icon192Svg,
         sizes: "192x192",
         type: "image/svg+xml",
         purpose: "any",
       },
       {
-        src: BRAND_ICON_PATHS.icon512,
+        src: BRAND_ICON_PATHS.icon512Svg,
         sizes: "512x512",
         type: "image/svg+xml",
         purpose: "any",
-      },
-      {
-        src: BRAND_ICON_PATHS.icon512,
-        sizes: "512x512",
-        type: "image/svg+xml",
-        purpose: "maskable",
       },
     ],
     shortcuts: [
@@ -181,9 +207,9 @@ export function buildLocalizedManifest(locale: Locale): MetadataRoute.Manifest {
         url: "/?tab=sleep",
         icons: [
           {
-            src: BRAND_ICON_PATHS.icon192,
+            src: BRAND_ICON_PATHS.icon192Png,
             sizes: "192x192",
-            type: "image/svg+xml",
+            type: "image/png",
           },
         ],
       },
@@ -194,9 +220,9 @@ export function buildLocalizedManifest(locale: Locale): MetadataRoute.Manifest {
         url: "/?tab=stats",
         icons: [
           {
-            src: BRAND_ICON_PATHS.icon192,
+            src: BRAND_ICON_PATHS.icon192Png,
             sizes: "192x192",
-            type: "image/svg+xml",
+            type: "image/png",
           },
         ],
       },
@@ -207,9 +233,9 @@ export function buildLocalizedManifest(locale: Locale): MetadataRoute.Manifest {
         url: "/?tab=settings",
         icons: [
           {
-            src: BRAND_ICON_PATHS.icon192,
+            src: BRAND_ICON_PATHS.icon192Png,
             sizes: "192x192",
-            type: "image/svg+xml",
+            type: "image/png",
           },
         ],
       },

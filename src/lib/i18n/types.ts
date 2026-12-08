@@ -40,6 +40,10 @@ export interface TranslationDictionary {
     micDesc: string;
     notifTitle: string;
     notifDesc: string;
+    usageTitle: string;
+    usageDesc: string;
+    overlayTitle: string;
+    overlayDesc: string;
     deniedHelp: string;
     scheduleTitle: string;
     finishBtn: string;
@@ -140,6 +144,12 @@ export interface TranslationDictionary {
     retryBtn: string;
     cameraDenied: string;
     micDenied: string;
+    sensorGateTitle: string;
+    sensorGateDesc: string;
+    requestSensorsBtn: string;
+    openSettingsBtn: string;
+    blockedBrowserHint: string;
+    recheckPermBtn: string;
     items: {
       typing_oath: {
         title: string;
@@ -230,6 +240,11 @@ export interface TranslationDictionary {
     notifBlocked: string;
     aiReadyLabel: string;
     aiLocalLabel: string;
+    nativeLockTitle: string;
+    nativeLockReady: string;
+    nativeUsageBtn: string;
+    nativeOverlayBtn: string;
+    pwaModeHint: string;
     resetBtn: string;
     resetConfirm: string;
   };

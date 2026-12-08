@@ -4,6 +4,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "
 import type { ServerBootstrapData } from "@/lib/ai/server-bootstrap";
 import { I18nProvider, getDictionary } from "@/lib/i18n/context";
 import type { AppSettings, BrainDumpCategory, Locale, MusicPreset, NavTab, PersistedAppState, SessionLogEntry, SocialAppId } from "@/lib/types";
+import { startNativeLockEnforcement, stopNativeLockEnforcement, subscribeNativeAppIntercept } from "@/lib/utils/capacitor-bridge";
 import { HTML_LANG_MAP, persistLocaleCookie } from "@/lib/utils/locale-detection";
 import { MellowSynthEngine, parseMusicUrl } from "@/lib/utils/music-player";
 import { acquireScreenWakeLock, dispatchPwaNotification, registerSnoozeServiceWorker, type WakeLockController } from "@/lib/utils/pwa-client";
@@ -63,6 +64,7 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
   const [isStandalonePwa, setIsStandalonePwa] = useState<boolean>(false);
 
   const hiddenStartedAtRef = useRef<number | null>(null);
+  const lastNativeInterceptAtRef = useRef<number>(0);
   const wakeLockRef = useRef<WakeLockController | null>(null);
   const dict = useMemo(() => getDictionary(state.locale), [state.locale]);
 
@@ -265,6 +267,58 @@ export const SnoozeRoutineShell = memo(function SnoozeRoutineShell({ bootstrap }
       }
     };
   }, [showFullScreenLock]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+
+    if (!showFullScreenLock) {
+      void stopNativeLockEnforcement();
+      return;
+    }
+
+    void startNativeLockEnforcement(state.settings.lockedApps, dict.lockOverlay.title, dict.lockOverlay.guardNote);
+  }, [dict.lockOverlay.guardNote, dict.lockOverlay.title, hydrated, showFullScreenLock, state.settings.lockedApps]);
+
+  useEffect(() => {
+    let cleanup: (() => void) | null = null;
+    let active = true;
+
+    void subscribeNativeAppIntercept((event) => {
+      if (!active) return;
+      const now = Date.now();
+      if (now - lastNativeInterceptAtRef.current < 3000) return;
+      lastNativeInterceptAtRef.current = now;
+
+      const dateKey = formatLocalDateKey(new Date());
+      const blockedLabel = event.appId !== "unknown" ? SOCIAL_APP_NAMES[event.appId] : event.packageName;
+
+      setState((prev) => ({
+        ...prev,
+        bolosCount: prev.bolosCount + 1,
+        currentStreak: 0,
+        dailyRecords: upsertDailyRecord(prev.dailyRecords, dateKey, {
+          onTime: false,
+          bolosDelta: 1,
+          savedDelta: 0,
+        }),
+      }));
+
+      appendLog("escape_violation", `${dict.sleepView.escapeAlertTitle}: ${blockedLabel}`);
+      setHadEscapeWarning(true);
+      setShowEscapeViolationAlert(true);
+    }).then((unsub) => {
+      if (!active) {
+        unsub?.();
+        return;
+      }
+      cleanup = unsub;
+    });
+
+    return () => {
+      active = false;
+      cleanup?.();
+    };
+  }, [appendLog, dict.sleepView.escapeAlertTitle]);
 
   useEffect(() => {
     if (!showFullScreenLock || challengeModalOpen) {

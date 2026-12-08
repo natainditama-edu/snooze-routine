@@ -1,5 +1,9 @@
 "use client";
 
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { BRAND_COLORS, BRAND_ICON_PATHS } from "./brand-metadata";
+import { isCapacitorAndroid } from "./capacitor-bridge";
+
 export async function registerSnoozeServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
     return null;
@@ -16,6 +20,19 @@ export async function registerSnoozeServiceWorker(): Promise<ServiceWorkerRegist
 }
 
 export async function requestNotificationPermission(): Promise<NotificationPermission> {
+  if (isCapacitorAndroid()) {
+    try {
+      const current = await LocalNotifications.checkPermissions();
+      if (current.display === "granted") return "granted";
+      const requested = await LocalNotifications.requestPermissions();
+      if (requested.display === "granted") return "granted";
+      if (requested.display === "denied") return "denied";
+      return "default";
+    } catch {
+      // Fallback to Web Notification API below
+    }
+  }
+
   if (typeof window === "undefined" || !("Notification" in window)) {
     return "denied";
   }
@@ -30,6 +47,29 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 }
 
 export async function dispatchPwaNotification(title: string, body: string, tag = "snooze-routine"): Promise<boolean> {
+  if (isCapacitorAndroid()) {
+    try {
+      const perm = await LocalNotifications.checkPermissions();
+      if (perm.display === "granted") {
+        const numericId = Math.abs(Array.from(tag).reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7)) % 100000;
+        await LocalNotifications.schedule({
+          notifications: [
+            {
+              id: numericId || 1,
+              title,
+              body,
+              smallIcon: "ic_stat_snooze",
+              iconColor: BRAND_COLORS.brand,
+            },
+          ],
+        });
+        return true;
+      }
+    } catch {
+      // Fallback to Web Notification API below
+    }
+  }
+
   if (typeof window === "undefined" || !("Notification" in window)) {
     return false;
   }
@@ -44,8 +84,8 @@ export async function dispatchPwaNotification(title: string, body: string, tag =
         await reg.showNotification(title, {
           body,
           tag,
-          icon: "/icon-192.svg",
-          badge: "/icon-192.svg",
+          icon: BRAND_ICON_PATHS.icon192Png,
+          badge: BRAND_ICON_PATHS.badge96Png,
         });
         return true;
       }
@@ -53,7 +93,8 @@ export async function dispatchPwaNotification(title: string, body: string, tag =
     new Notification(title, {
       body,
       tag,
-      icon: "/icon-192.svg",
+      icon: BRAND_ICON_PATHS.icon192Png,
+      badge: BRAND_ICON_PATHS.badge96Png,
     });
     return true;
   } catch {

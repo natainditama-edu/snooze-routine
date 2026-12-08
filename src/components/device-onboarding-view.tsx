@@ -2,12 +2,12 @@
 
 import React, { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n/context";
+import { getNativeLockerStatus, isCapacitorAndroid, openNativeOverlaySettings, openNativeUsageAccessSettings, requestNativeMediaPermissions } from "@/lib/utils/capacitor-bridge";
 import { dispatchPwaNotification, requestNotificationPermission } from "@/lib/utils/pwa-client";
-import { BrandLogoMark } from "./brand-logo-mark";
 import { SystemVectorIcon, type SystemIconName } from "./system-vector-icon";
 
 type PermState = "prompt" | "granted" | "denied";
-type PermKind = "camera" | "mic" | "notif";
+type PermKind = "camera" | "mic" | "notif" | "usage" | "overlay";
 
 interface DeviceOnboardingViewProps {
   bedtimeStart: string;
@@ -20,52 +20,83 @@ export const DeviceOnboardingView = memo(function DeviceOnboardingView({ bedtime
   const { t } = useI18n();
   const baseId = useId();
 
+  const [nativeAndroid] = useState<boolean>(() => isCapacitorAndroid());
   const [cameraPerm, setCameraPerm] = useState<PermState>("prompt");
   const [micPerm, setMicPerm] = useState<PermState>("prompt");
   const [notifPerm, setNotifPerm] = useState<PermState>("prompt");
+  const [usagePerm, setUsagePerm] = useState<PermState>("prompt");
+  const [overlayPerm, setOverlayPerm] = useState<PermState>("prompt");
   const [busyKey, setBusyKey] = useState<"all" | PermKind | null>(null);
 
+  const refreshPermissions = useCallback(async () => {
+    await Promise.resolve();
+    if (typeof window !== "undefined" && "Notification" in window) {
+      if (Notification.permission === "granted") setNotifPerm("granted");
+      else if (Notification.permission === "denied") setNotifPerm("denied");
+    }
+
+    if (isCapacitorAndroid()) {
+      const nativeStatus = await getNativeLockerStatus();
+      if (nativeStatus.cameraGranted) setCameraPerm("granted");
+      if (nativeStatus.microphoneGranted) setMicPerm("granted");
+      setUsagePerm(nativeStatus.usageAccessGranted ? "granted" : "prompt");
+      setOverlayPerm(nativeStatus.overlayPermissionGranted ? "granted" : "prompt");
+      return;
+    }
+
+    if (typeof navigator === "undefined" || !("permissions" in navigator)) {
+      return;
+    }
+
+    try {
+      const camStatus = await navigator.permissions.query({
+        name: "camera" as PermissionName,
+      });
+
+      if (camStatus.state === "granted" || camStatus.state === "denied") {
+        setCameraPerm(camStatus.state);
+      }
+    } catch {
+      // Browser does not support querying camera permission before request
+    }
+
+    try {
+      const micStatus = await navigator.permissions.query({
+        name: "microphone" as PermissionName,
+      });
+
+      if (micStatus.state === "granted" || micStatus.state === "denied") {
+        setMicPerm(micStatus.state);
+      }
+    } catch {
+      // Browser does not support querying microphone permission before request
+    }
+  }, []);
+
   useEffect(() => {
-    const checkExisting = async () => {
-      await Promise.resolve();
-      if (typeof window !== "undefined" && "Notification" in window) {
-        if (Notification.permission === "granted") setNotifPerm("granted");
-        else if (Notification.permission === "denied") setNotifPerm("denied");
-      }
+    void refreshPermissions();
 
-      if (typeof navigator === "undefined" || !("permissions" in navigator)) {
-        return;
-      }
-
-      try {
-        const camStatus = await navigator.permissions.query({
-          name: "camera" as PermissionName,
-        });
-
-        if (camStatus.state === "granted" || camStatus.state === "denied") {
-          setCameraPerm(camStatus.state);
-        }
-      } catch {
-        // Browser does not support querying camera permission before request
-      }
-
-      try {
-        const micStatus = await navigator.permissions.query({
-          name: "microphone" as PermissionName,
-        });
-
-        if (micStatus.state === "granted" || micStatus.state === "denied") {
-          setMicPerm(micStatus.state);
-        }
-      } catch {
-        // Browser does not support querying microphone permission before request
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void refreshPermissions();
       }
     };
 
-    void checkExisting();
-  }, []);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, [refreshPermissions]);
 
   const requestCamera = useCallback(async (): Promise<PermState> => {
+    if (isCapacitorAndroid()) {
+      const nativeRes = await requestNativeMediaPermissions();
+      if (nativeRes) {
+        const nextCam: PermState = nativeRes.cameraGranted ? "granted" : "denied";
+        setCameraPerm(nextCam);
+        if (nativeRes.microphoneGranted) setMicPerm("granted");
+        return nextCam;
+      }
+    }
+
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setCameraPerm("denied");
       return "denied";
@@ -87,6 +118,16 @@ export const DeviceOnboardingView = memo(function DeviceOnboardingView({ bedtime
   }, []);
 
   const requestMic = useCallback(async (): Promise<PermState> => {
+    if (isCapacitorAndroid()) {
+      const nativeRes = await requestNativeMediaPermissions();
+      if (nativeRes) {
+        const nextMic: PermState = nativeRes.microphoneGranted ? "granted" : "denied";
+        setMicPerm(nextMic);
+        if (nativeRes.cameraGranted) setCameraPerm("granted");
+        return nextMic;
+      }
+    }
+
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setMicPerm("denied");
       return "denied";
@@ -119,6 +160,14 @@ export const DeviceOnboardingView = memo(function DeviceOnboardingView({ bedtime
     return mapped;
   }, [t]);
 
+  const requestUsageAccess = useCallback(async () => {
+    await openNativeUsageAccessSettings();
+  }, []);
+
+  const requestOverlayAccess = useCallback(async () => {
+    await openNativeOverlaySettings();
+  }, []);
+
   const handleGrantAll = useCallback(async () => {
     setBusyKey("all");
 
@@ -126,10 +175,15 @@ export const DeviceOnboardingView = memo(function DeviceOnboardingView({ bedtime
       if (cameraPerm !== "granted") await requestCamera();
       if (micPerm !== "granted") await requestMic();
       if (notifPerm !== "granted") await requestNotif();
+      if (nativeAndroid && usagePerm !== "granted") {
+        await requestUsageAccess();
+      } else if (nativeAndroid && overlayPerm !== "granted") {
+        await requestOverlayAccess();
+      }
     } finally {
       setBusyKey(null);
     }
-  }, [cameraPerm, micPerm, notifPerm, requestCamera, requestMic, requestNotif]);
+  }, [cameraPerm, micPerm, nativeAndroid, notifPerm, overlayPerm, requestCamera, requestMic, requestNotif, requestOverlayAccess, requestUsageAccess, usagePerm]);
 
   const handleSingleRequestClick = useCallback(
     async (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -142,11 +196,13 @@ export const DeviceOnboardingView = memo(function DeviceOnboardingView({ bedtime
         if (kind === "camera") await requestCamera();
         if (kind === "mic") await requestMic();
         if (kind === "notif") await requestNotif();
+        if (kind === "usage") await requestUsageAccess();
+        if (kind === "overlay") await requestOverlayAccess();
       } finally {
         setBusyKey(null);
       }
     },
-    [requestCamera, requestMic, requestNotif],
+    [requestCamera, requestMic, requestNotif, requestOverlayAccess, requestUsageAccess],
   );
 
   const handleStartTimeChange = useCallback(
@@ -167,7 +223,10 @@ export const DeviceOnboardingView = memo(function DeviceOnboardingView({ bedtime
     onCompleteOnboarding(notifPerm === "granted");
   }, [notifPerm, onCompleteOnboarding]);
 
-  const allGranted = useMemo(() => cameraPerm === "granted" && micPerm === "granted" && notifPerm === "granted", [cameraPerm, micPerm, notifPerm]);
+  const allGranted = useMemo(
+    () => cameraPerm === "granted" && micPerm === "granted" && notifPerm === "granted" && (!nativeAndroid || (usagePerm === "granted" && overlayPerm === "granted")),
+    [cameraPerm, micPerm, nativeAndroid, notifPerm, overlayPerm, usagePerm],
+  );
   const anyDenied = useMemo(() => cameraPerm === "denied" || micPerm === "denied" || notifPerm === "denied", [cameraPerm, micPerm, notifPerm]);
 
   const rows = useMemo<
@@ -178,8 +237,14 @@ export const DeviceOnboardingView = memo(function DeviceOnboardingView({ bedtime
       state: PermState;
       iconName: SystemIconName;
     }>
-  >(
-    () => [
+  >(() => {
+    const baseRows: Array<{
+      key: PermKind;
+      title: string;
+      desc: string;
+      state: PermState;
+      iconName: SystemIconName;
+    }> = [
       {
         key: "camera",
         title: t.onboarding.cameraTitle,
@@ -201,14 +266,33 @@ export const DeviceOnboardingView = memo(function DeviceOnboardingView({ bedtime
         state: notifPerm,
         iconName: "bell",
       },
-    ],
-    [cameraPerm, micPerm, notifPerm, t],
-  );
+    ];
+
+    if (nativeAndroid) {
+      baseRows.push(
+        {
+          key: "usage",
+          title: t.onboarding.usageTitle,
+          desc: t.onboarding.usageDesc,
+          state: usagePerm,
+          iconName: "lock",
+        },
+        {
+          key: "overlay",
+          title: t.onboarding.overlayTitle,
+          desc: t.onboarding.overlayDesc,
+          state: overlayPerm,
+          iconName: "moon-lock",
+        },
+      );
+    }
+
+    return baseRows;
+  }, [cameraPerm, micPerm, nativeAndroid, notifPerm, overlayPerm, t, usagePerm]);
 
   return (
     <div className="mx-auto w-full max-w-lg space-y-5 py-2">
       <div className="flex items-start gap-3">
-        <BrandLogoMark className="mt-0.5 h-10 w-10 shrink-0 rounded-lg" />
         <div className="space-y-1">
           <h1 className="text-xl font-semibold tracking-[-0.03em] text-primary sm:text-2xl">{t.onboarding.title}</h1>
           <p className="text-sm leading-relaxed text-secondary">{t.onboarding.subtitle}</p>

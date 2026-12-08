@@ -4,6 +4,7 @@ import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState }
 import { validateChallengeOnServer } from "@/lib/ai/validate-action";
 import { useI18n } from "@/lib/i18n/context";
 import type { AIValidationRequest, AIValidationResponse, ChallengeDefinition, SocialAppId } from "@/lib/types";
+import { getNativeLockerStatus, isCapacitorAndroid, openNativeAppSystemSettings, requestNativeMediaPermissions } from "@/lib/utils/capacitor-bridge";
 import { captureVideoSnapshot, encodeBlobBase64 } from "@/lib/utils/media-encoding";
 import { getActiveChallengeSequence } from "@/lib/utils/sleep-metrics";
 import { SOCIAL_APP_NAMES } from "@/lib/utils/social-apps";
@@ -17,9 +18,16 @@ interface ChallengeGateModalProps {
   onCompletedAllChallenges: (totalCompleted: number) => void;
 }
 
+type SensorPermState = "checking" | "prompt" | "granted" | "denied";
+
 export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount, unlockGrantMinutes, targetApp, onGiveUpAndSleep, onCompletedAllChallenges }: ChallengeGateModalProps) {
   const { locale, t, format } = useI18n();
   const baseId = useId();
+
+  const [nativeAndroid] = useState<boolean>(() => isCapacitorAndroid());
+  const [cameraPerm, setCameraPerm] = useState<SensorPermState>("checking");
+  const [micPerm, setMicPerm] = useState<SensorPermState>("checking");
+  const [requestingSensors, setRequestingSensors] = useState<boolean>(false);
 
   const [stepIndex, setStepIndex] = useState<number>(0);
   const sequence = useMemo<ChallengeDefinition[]>(() => getActiveChallengeSequence(bolosCount), [bolosCount]);
@@ -53,6 +61,158 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
   const [orbitProgress, setOrbitProgress] = useState<number>(0);
   const [orbitDone, setOrbitDone] = useState<boolean>(false);
   const [isHoldingOrbit, setIsHoldingOrbit] = useState<boolean>(false);
+
+  const recheckSensorPermissions = useCallback(async () => {
+    if (isCapacitorAndroid()) {
+      const status = await getNativeLockerStatus();
+      setCameraPerm((prev) => (status.cameraGranted ? "granted" : prev === "denied" ? "denied" : "prompt"));
+      setMicPerm((prev) => (status.microphoneGranted ? "granted" : prev === "denied" ? "denied" : "prompt"));
+      return;
+    }
+
+    if (typeof navigator === "undefined") {
+      setCameraPerm("denied");
+      setMicPerm("denied");
+      return;
+    }
+
+    if (!("permissions" in navigator) || typeof navigator.permissions?.query !== "function") {
+      setCameraPerm((prev) => (prev === "granted" || prev === "denied" ? prev : "prompt"));
+      setMicPerm((prev) => (prev === "granted" || prev === "denied" ? prev : "prompt"));
+      return;
+    }
+
+    try {
+      const camStatus = await navigator.permissions.query({
+        name: "camera" as PermissionName,
+      });
+      setCameraPerm(camStatus.state);
+    } catch {
+      setCameraPerm((prev) => (prev === "granted" || prev === "denied" ? prev : "prompt"));
+    }
+
+    try {
+      const micStatus = await navigator.permissions.query({
+        name: "microphone" as PermissionName,
+      });
+      setMicPerm(micStatus.state);
+    } catch {
+      setMicPerm((prev) => (prev === "granted" || prev === "denied" ? prev : "prompt"));
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let camPermStatus: PermissionStatus | null = null;
+    let micPermStatus: PermissionStatus | null = null;
+
+    const syncAndSubscribe = async () => {
+      await recheckSensorPermissions();
+
+      if (isCapacitorAndroid() || typeof navigator === "undefined" || !("permissions" in navigator)) {
+        return;
+      }
+
+      try {
+        const cam = await navigator.permissions.query({ name: "camera" as PermissionName });
+        if (active) {
+          camPermStatus = cam;
+          cam.onchange = () => {
+            if (active) setCameraPerm(cam.state);
+          };
+        }
+      } catch {
+        // Ignore unsupported camera permission observer
+      }
+
+      try {
+        const mic = await navigator.permissions.query({ name: "microphone" as PermissionName });
+        if (active) {
+          micPermStatus = mic;
+          mic.onchange = () => {
+            if (active) setMicPerm(mic.state);
+          };
+        }
+      } catch {
+        // Ignore unsupported microphone permission observer
+      }
+    };
+
+    void syncAndSubscribe();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void recheckSensorPermissions();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      active = false;
+      if (camPermStatus) camPermStatus.onchange = null;
+      if (micPermStatus) micPermStatus.onchange = null;
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [recheckSensorPermissions]);
+
+  const handleRequestSensorAccess = useCallback(async () => {
+    setRequestingSensors(true);
+
+    try {
+      if (isCapacitorAndroid()) {
+        const nativeRes = await requestNativeMediaPermissions();
+        if (nativeRes) {
+          setCameraPerm(nativeRes.cameraGranted ? "granted" : "denied");
+          setMicPerm(nativeRes.microphoneGranted ? "granted" : "denied");
+          if (!nativeRes.cameraGranted || !nativeRes.microphoneGranted) {
+            return;
+          }
+        }
+      }
+
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        setCameraPerm("denied");
+        setMicPerm("denied");
+        return;
+      }
+
+      let nextCam: SensorPermState = cameraPerm === "granted" ? "granted" : "denied";
+      let nextMic: SensorPermState = micPerm === "granted" ? "granted" : "denied";
+
+      if (nextCam !== "granted") {
+        try {
+          const camStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          camStream.getTracks().forEach((track) => track.stop());
+          nextCam = "granted";
+        } catch {
+          nextCam = "denied";
+        }
+      }
+
+      if (nextMic !== "granted") {
+        try {
+          const micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          micStream.getTracks().forEach((track) => track.stop());
+          nextMic = "granted";
+        } catch {
+          nextMic = "denied";
+        }
+      }
+
+      setCameraPerm(nextCam);
+      setMicPerm(nextMic);
+    } finally {
+      setRequestingSensors(false);
+    }
+  }, [cameraPerm, micPerm]);
+
+  const handleOpenNativeSettings = useCallback(() => {
+    void openNativeAppSystemSettings();
+  }, []);
+
+  const handleRecheckClick = useCallback(() => {
+    void recheckSensorPermissions();
+  }, [recheckSensorPermissions]);
 
   const cleanupMediaHandles = useCallback(() => {
     if (intervalRef.current !== null) {
@@ -336,6 +496,7 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
           }
         }, 250);
       } catch {
+        setCameraPerm("denied");
         setSensorWarning(t.challenges.cameraDenied);
       }
     },
@@ -451,6 +612,7 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
         }
       }, 200);
     } catch {
+      setMicPerm("denied");
       setSensorWarning(t.challenges.micDenied);
     }
   }, [currentChallenge.durationSeconds, stopAllMedia, submitAiValidation, t]);
@@ -560,6 +722,29 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
     [format, sequence.length, stepIndex, t, unlockGrantMinutes],
   );
 
+  const sensorsReady = useMemo(() => cameraPerm === "granted" && micPerm === "granted", [cameraPerm, micPerm]);
+  const hasDeniedSensor = useMemo(() => cameraPerm === "denied" || micPerm === "denied", [cameraPerm, micPerm]);
+
+  const sensorRows = useMemo(
+    () => [
+      {
+        key: "camera" as const,
+        icon: "camera" as const,
+        title: t.onboarding.cameraTitle,
+        desc: t.onboarding.cameraDesc,
+        state: cameraPerm,
+      },
+      {
+        key: "mic" as const,
+        icon: "mic" as const,
+        title: t.onboarding.micTitle,
+        desc: t.onboarding.micDesc,
+        state: micPerm,
+      },
+    ],
+    [cameraPerm, micPerm, t],
+  );
+
   return (
     <div role="dialog" aria-modal="true" aria-labelledby={`${baseId}-modal-title`} className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-xs">
       <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-subtle bg-elevated p-4 shadow-modal space-y-4">
@@ -572,257 +757,334 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
 
         <div className="grid grid-cols-5 gap-1.5">
           {sequence.map((ch, idx) => {
-            const done = idx < stepIndex || (idx === stepIndex && aiResult?.passed);
-            const active = idx === stepIndex;
+            const done = sensorsReady && (idx < stepIndex || (idx === stepIndex && aiResult?.passed));
+            const active = sensorsReady && idx === stepIndex;
             return <div key={ch.code} className={`h-1.5 rounded-full transition-colors duration-150 ${done ? "bg-success" : active ? "bg-accent" : "bg-subtle"}`} />;
           })}
         </div>
 
-        <div className="rounded-lg border border-subtle bg-canvas p-3.5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-xs text-secondary">{currentChallenge.code}</span>
-            {currentChallenge.durationSeconds > 0 && (
-              <span className="rounded-sm bg-chip px-2 py-0.5 font-mono text-xs tabular-nums text-primary">
-                {elapsedSeconds}s / {currentChallenge.durationSeconds}s
+        {!sensorsReady ? (
+          <div data-testid="sensor-permission-gate" className="rounded-lg border border-warning/50 bg-canvas p-3.5 space-y-3">
+            <div className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-warning/15 text-warning">
+                <SystemVectorIcon name="lock" className="h-4.5 w-4.5" />
               </span>
-            )}
-          </div>
-
-          {currentChallenge.id === "typing_oath" && (
-            <form onSubmit={handleValidateTyping} className="space-y-3">
-              <h3 className="text-sm font-semibold text-primary">{t.challenges.items.typing_oath.title}</h3>
-
-              <p className="select-none rounded-md border border-subtle bg-card p-3 text-xs leading-relaxed">
-                <span className="text-success">{targetOath.slice(0, typedOath.length)}</span>
-                <span className="text-secondary">{targetOath.slice(typedOath.length)}</span>
-              </p>
-
-              <div>
-                <label htmlFor={`${baseId}-oath`} className="block text-xs font-medium text-secondary">
-                  {t.challenges.items.typing_oath.oathLabel}
-                </label>
-                <input
-                  id={`${baseId}-oath`}
-                  type="text"
-                  value={typedOath}
-                  onChange={handleOathInputChange}
-                  onPaste={handleBlockPaste}
-                  disabled={isValidating || Boolean(aiResult?.passed)}
-                  placeholder={t.challenges.items.typing_oath.oathPlaceholder}
-                  className="mt-1 h-9 w-full rounded-md border border-control bg-card px-2.5 py-1 text-sm text-primary placeholder-secondary"
-                />
-                {typoNotice && (
-                  <p role="alert" className="mt-1 text-xs text-danger">
-                    {typoNotice}
-                  </p>
-                )}
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-primary">{t.challenges.sensorGateTitle}</h3>
+                <p className="text-xs leading-relaxed text-secondary">{t.challenges.sensorGateDesc}</p>
               </div>
-
-              <div>
-                <div className="flex items-center justify-between">
-                  <label htmlFor={`${baseId}-reason`} className="text-xs font-medium text-secondary">
-                    {t.challenges.items.typing_oath.reasonLabel}
-                  </label>
-                  <span className={`font-mono text-xs ${reasonReady ? "text-success" : "text-secondary"}`}>{isCjkLocale ? `${reasonText.trim().length}/24` : `${reasonWords.length}/12`}</span>
-                </div>
-                <textarea
-                  id={`${baseId}-reason`}
-                  rows={2}
-                  maxLength={600}
-                  value={reasonText}
-                  onChange={handleReasonInputChange}
-                  onPaste={handleBlockPaste}
-                  disabled={!oathMatched || isValidating || Boolean(aiResult?.passed)}
-                  placeholder={t.challenges.items.typing_oath.reasonPlaceholder}
-                  className="mt-1 w-full rounded-md border border-control bg-card px-2.5 py-1.5 text-sm text-primary placeholder-secondary disabled:opacity-50"
-                />
-              </div>
-
-              {!aiResult?.passed && (
-                <button
-                  type="submit"
-                  disabled={!oathMatched || !reasonReady || isValidating}
-                  className="min-h-10 w-full rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover disabled:opacity-45"
-                >
-                  {t.challenges.items.typing_oath.submitBtn}
-                </button>
-              )}
-            </form>
-          )}
-
-          {currentChallenge.id === "camera_pose" && (
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-primary">{t.challenges.items.camera_pose.title}</h3>
-              <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{t.challenges.items.camera_pose.poses[poseVariantIdx]}</p>
-
-              {cameraStarted && (
-                <div className="relative aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">
-                  <video ref={videoRef} width={320} height={240} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
-                </div>
-              )}
-
-              {!cameraStarted && !aiResult?.passed && !isValidating && (
-                <button
-                  type="button"
-                  onClick={handleStartPoseCamera}
-                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
-                >
-                  <SystemVectorIcon name="camera" className="h-4 w-4" />
-                  <span>{t.challenges.items.camera_pose.startBtn}</span>
-                </button>
-              )}
-
-              {cameraStarted && !sensorWarning && <p className="text-center text-xs text-success">{t.challenges.items.camera_pose.steadyHint}</p>}
             </div>
-          )}
 
-          {currentChallenge.id === "mic_humming" && (
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-primary">{t.challenges.items.mic_humming.title}</h3>
-
-              {micStarted && (
-                <div className="space-y-2 rounded-md border border-subtle bg-card p-3">
-                  <div className="flex justify-between font-mono text-xs text-secondary">
-                    <span>0%</span>
-                    <span className="text-success">{t.challenges.items.mic_humming.bandLabel}</span>
-                    <span>100%</span>
+            <ul className="divide-y divide-subtle overflow-hidden rounded-lg border border-subtle bg-card">
+              {sensorRows.map((row) => (
+                <li key={row.key} className="flex items-center justify-between gap-2.5 p-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-canvas text-accent">
+                      <SystemVectorIcon name={row.icon} className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-primary">{row.title}</p>
+                      <p className="truncate text-xs text-secondary">{row.desc}</p>
+                    </div>
                   </div>
-
-                  <div className="relative h-3 w-full overflow-hidden rounded-full bg-canvas">
-                    <div className="absolute bottom-0 top-0 border-x border-success/50 bg-success/15" style={{ left: "6%", width: "72%" }} />
-                    <div className={`h-full transition-all duration-75 ${liveVolumeLevel >= 6 && liveVolumeLevel <= 78 ? "bg-success" : "bg-warning"}`} style={{ width: `${liveVolumeLevel}%` }} />
-                  </div>
-                  {!sensorWarning && <p className="text-center text-xs text-success">{t.challenges.items.mic_humming.steadyOk}</p>}
-                </div>
-              )}
-
-              {!micStarted && !aiResult?.passed && !isValidating && (
-                <button
-                  type="button"
-                  onClick={handleStartMicClick}
-                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
-                >
-                  <SystemVectorIcon name="mic" className="h-4 w-4" />
-                  <span>{t.challenges.items.mic_humming.startBtn}</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {currentChallenge.id === "orbit_object" && (
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-primary">{t.challenges.items.orbit_object.title}</h3>
-
-              {!orbitDone ? (
-                <div className="space-y-2.5">
-                  <p className="text-xs text-secondary">{t.challenges.items.orbit_object.holdHint}</p>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-card">
-                    <div className="h-full bg-brand transition-all duration-100" style={{ width: `${orbitProgress}%` }} />
-                  </div>
-
-                  <button
-                    type="button"
-                    onPointerDown={handleHoldPointerDown}
-                    onPointerUp={handleReleaseOrbitEarly}
-                    onPointerLeave={handleReleaseOrbitEarly}
-                    onPointerCancel={handleReleaseOrbitEarly}
-                    className={`h-11 w-full select-none rounded-lg border font-mono text-xs font-semibold transition-colors duration-100 ${
-                      isHoldingOrbit ? "border-accent bg-brand/25 text-primary" : "border-control bg-card text-primary"
+                  <span
+                    className={`shrink-0 rounded-md border px-2 py-1 text-xs font-medium ${
+                      row.state === "granted"
+                        ? "border-success/50 bg-success/15 text-success"
+                        : row.state === "denied"
+                          ? "border-danger bg-danger/15 text-danger"
+                          : "border-warning/50 bg-warning/15 text-warning"
                     }`}
                   >
-                    {format(t.challenges.items.orbit_object.holdBtn, {
-                      pct: Math.round(orbitProgress),
-                    })}
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  <p className="text-xs text-secondary">{t.challenges.items.orbit_object.photoHint}</p>
-                  <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{t.challenges.items.orbit_object.objects[objectVariantIdx]}</p>
+                    {row.state === "granted" ? t.onboarding.statusGranted : row.state === "denied" ? t.onboarding.statusDenied : t.onboarding.statusPrompt}
+                  </span>
+                </li>
+              ))}
+            </ul>
 
-                  {!cameraStarted && !aiResult?.passed && !isValidating && (
+            {hasDeniedSensor && (
+              <div role="alert" className="flex items-start gap-2 rounded-md border border-danger bg-danger/10 p-2.5 text-xs leading-relaxed text-danger">
+                <SystemVectorIcon name="alert-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{t.challenges.blockedBrowserHint}</span>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={requestingSensors}
+                onClick={() => void handleRequestSensorAccess()}
+                className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover disabled:opacity-50"
+              >
+                <SystemVectorIcon name="camera" className="h-4 w-4" />
+                <span>{requestingSensors ? t.onboarding.requestingBtn : t.challenges.requestSensorsBtn}</span>
+              </button>
+
+              {hasDeniedSensor && (
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button type="button" onClick={handleRecheckClick} className="min-h-9 flex-1 rounded-md border border-control bg-card px-3 text-xs font-medium text-primary hover:border-primary">
+                    {t.challenges.recheckPermBtn}
+                  </button>
+                  {nativeAndroid && (
                     <button
                       type="button"
-                      onClick={handleStartObjectCamera}
-                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
+                      onClick={handleOpenNativeSettings}
+                      className="min-h-9 flex-1 rounded-md border border-accent bg-brand/20 px-3 text-xs font-medium text-primary hover:bg-brand/30"
                     >
-                      <SystemVectorIcon name="camera" className="h-4 w-4" />
-                      <span>{t.challenges.items.orbit_object.startCamBtn}</span>
+                      {t.challenges.openSettingsBtn}
                     </button>
                   )}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-subtle bg-canvas p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-xs text-secondary">{currentChallenge.code}</span>
+              {currentChallenge.durationSeconds > 0 && (
+                <span className="rounded-sm bg-chip px-2 py-0.5 font-mono text-xs tabular-nums text-primary">
+                  {elapsedSeconds}s / {currentChallenge.durationSeconds}s
+                </span>
+              )}
+            </div>
 
-                  {cameraStarted && (
-                    <div className="space-y-2">
-                      <div className="aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">
-                        <video ref={videoRef} width={320} height={240} playsInline muted className="h-full w-full object-cover" />
-                      </div>
-                      <button type="button" onClick={handleCaptureObjectPhoto} className="min-h-10 w-full rounded-md bg-success px-4 text-sm font-semibold text-inverse">
-                        {t.challenges.items.orbit_object.snapBtn}
-                      </button>
-                    </div>
+            {currentChallenge.id === "typing_oath" && (
+              <form onSubmit={handleValidateTyping} className="space-y-3">
+                <h3 className="text-sm font-semibold text-primary">{t.challenges.items.typing_oath.title}</h3>
+
+                <p className="select-none rounded-md border border-subtle bg-card p-3 text-xs leading-relaxed">
+                  <span className="text-success">{targetOath.slice(0, typedOath.length)}</span>
+                  <span className="text-secondary">{targetOath.slice(typedOath.length)}</span>
+                </p>
+
+                <div>
+                  <label htmlFor={`${baseId}-oath`} className="block text-xs font-medium text-secondary">
+                    {t.challenges.items.typing_oath.oathLabel}
+                  </label>
+                  <input
+                    id={`${baseId}-oath`}
+                    type="text"
+                    value={typedOath}
+                    onChange={handleOathInputChange}
+                    onPaste={handleBlockPaste}
+                    disabled={isValidating || Boolean(aiResult?.passed)}
+                    placeholder={t.challenges.items.typing_oath.oathPlaceholder}
+                    className="mt-1 h-9 w-full rounded-md border border-control bg-card px-2.5 py-1 text-sm text-primary placeholder-secondary"
+                  />
+                  {typoNotice && (
+                    <p role="alert" className="mt-1 text-xs text-danger">
+                      {typoNotice}
+                    </p>
                   )}
                 </div>
-              )}
-            </div>
-          )}
 
-          {currentChallenge.id === "camera_sway" && (
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold text-primary">{t.challenges.items.camera_sway.title}</h3>
-
-              {cameraStarted && (
-                <div className="relative aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">
-                  <video ref={videoRef} width={320} height={240} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label htmlFor={`${baseId}-reason`} className="text-xs font-medium text-secondary">
+                      {t.challenges.items.typing_oath.reasonLabel}
+                    </label>
+                    <span className={`font-mono text-xs ${reasonReady ? "text-success" : "text-secondary"}`}>{isCjkLocale ? `${reasonText.trim().length}/24` : `${reasonWords.length}/12`}</span>
+                  </div>
+                  <textarea
+                    id={`${baseId}-reason`}
+                    rows={2}
+                    maxLength={600}
+                    value={reasonText}
+                    onChange={handleReasonInputChange}
+                    onPaste={handleBlockPaste}
+                    disabled={!oathMatched || isValidating || Boolean(aiResult?.passed)}
+                    placeholder={t.challenges.items.typing_oath.reasonPlaceholder}
+                    className="mt-1 w-full rounded-md border border-control bg-card px-2.5 py-1.5 text-sm text-primary placeholder-secondary disabled:opacity-50"
+                  />
                 </div>
-              )}
 
-              {!cameraStarted && !aiResult?.passed && !isValidating && (
-                <button
-                  type="button"
-                  onClick={handleStartSwayCamera}
-                  className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
-                >
-                  <SystemVectorIcon name="camera" className="h-4 w-4" />
-                  <span>{t.challenges.items.camera_sway.startBtn}</span>
-                </button>
-              )}
+                {!aiResult?.passed && (
+                  <button
+                    type="submit"
+                    disabled={!oathMatched || !reasonReady || isValidating}
+                    className="min-h-10 w-full rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover disabled:opacity-45"
+                  >
+                    {t.challenges.items.typing_oath.submitBtn}
+                  </button>
+                )}
+              </form>
+            )}
 
-              {cameraStarted && !sensorWarning && <p className="text-center text-xs text-success">{t.challenges.items.camera_sway.moveHint}</p>}
-            </div>
-          )}
+            {currentChallenge.id === "camera_pose" && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-primary">{t.challenges.items.camera_pose.title}</h3>
+                <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{t.challenges.items.camera_pose.poses[poseVariantIdx]}</p>
 
-          {sensorWarning && (
-            <div role="alert" className="flex items-start gap-2 rounded-md border border-warning bg-warning/10 p-2.5 text-xs text-warning">
-              <SystemVectorIcon name="alert-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{sensorWarning}</span>
-            </div>
-          )}
+                {cameraStarted && (
+                  <div className="relative aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">
+                    <video ref={videoRef} width={320} height={240} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+                  </div>
+                )}
 
-          {isValidating && (
-            <p role="status" className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">
-              {t.challenges.validating}
-            </p>
-          )}
+                {!cameraStarted && !aiResult?.passed && !isValidating && (
+                  <button
+                    type="button"
+                    onClick={handleStartPoseCamera}
+                    className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
+                  >
+                    <SystemVectorIcon name="camera" className="h-4 w-4" />
+                    <span>{t.challenges.items.camera_pose.startBtn}</span>
+                  </button>
+                )}
 
-          {aiResult && !isValidating && (
-            <div role={aiResult.passed ? "status" : "alert"} className={`rounded-lg border p-3 space-y-2.5 ${aiResult.passed ? "border-success bg-success/10" : "border-danger bg-danger/10"}`}>
-              <p className={`flex items-center gap-1.5 text-xs font-semibold ${aiResult.passed ? "text-success" : "text-danger"}`}>
-                {aiResult.passed && <SystemVectorIcon name="check" className="h-3.5 w-3.5" />}
-                <span>{aiResult.feedback}</span>
+                {cameraStarted && !sensorWarning && <p className="text-center text-xs text-success">{t.challenges.items.camera_pose.steadyHint}</p>}
+              </div>
+            )}
+
+            {currentChallenge.id === "mic_humming" && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-primary">{t.challenges.items.mic_humming.title}</h3>
+
+                {micStarted && (
+                  <div className="space-y-2 rounded-md border border-subtle bg-card p-3">
+                    <div className="flex justify-between font-mono text-xs text-secondary">
+                      <span>0%</span>
+                      <span className="text-success">{t.challenges.items.mic_humming.bandLabel}</span>
+                      <span>100%</span>
+                    </div>
+
+                    <div className="relative h-3 w-full overflow-hidden rounded-full bg-canvas">
+                      <div className="absolute bottom-0 top-0 border-x border-success/50 bg-success/15" style={{ left: "6%", width: "72%" }} />
+                      <div className={`h-full transition-all duration-75 ${liveVolumeLevel >= 6 && liveVolumeLevel <= 78 ? "bg-success" : "bg-warning"}`} style={{ width: `${liveVolumeLevel}%` }} />
+                    </div>
+                    {!sensorWarning && <p className="text-center text-xs text-success">{t.challenges.items.mic_humming.steadyOk}</p>}
+                  </div>
+                )}
+
+                {!micStarted && !aiResult?.passed && !isValidating && (
+                  <button
+                    type="button"
+                    onClick={handleStartMicClick}
+                    className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
+                  >
+                    <SystemVectorIcon name="mic" className="h-4 w-4" />
+                    <span>{t.challenges.items.mic_humming.startBtn}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {currentChallenge.id === "orbit_object" && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-primary">{t.challenges.items.orbit_object.title}</h3>
+
+                {!orbitDone ? (
+                  <div className="space-y-2.5">
+                    <p className="text-xs text-secondary">{t.challenges.items.orbit_object.holdHint}</p>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-card">
+                      <div className="h-full bg-brand transition-all duration-100" style={{ width: `${orbitProgress}%` }} />
+                    </div>
+
+                    <button
+                      type="button"
+                      onPointerDown={handleHoldPointerDown}
+                      onPointerUp={handleReleaseOrbitEarly}
+                      onPointerLeave={handleReleaseOrbitEarly}
+                      onPointerCancel={handleReleaseOrbitEarly}
+                      className={`h-11 w-full select-none rounded-lg border font-mono text-xs font-semibold transition-colors duration-100 ${
+                        isHoldingOrbit ? "border-accent bg-brand/25 text-primary" : "border-control bg-card text-primary"
+                      }`}
+                    >
+                      {format(t.challenges.items.orbit_object.holdBtn, {
+                        pct: Math.round(orbitProgress),
+                      })}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <p className="text-xs text-secondary">{t.challenges.items.orbit_object.photoHint}</p>
+                    <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{t.challenges.items.orbit_object.objects[objectVariantIdx]}</p>
+
+                    {!cameraStarted && !aiResult?.passed && !isValidating && (
+                      <button
+                        type="button"
+                        onClick={handleStartObjectCamera}
+                        className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
+                      >
+                        <SystemVectorIcon name="camera" className="h-4 w-4" />
+                        <span>{t.challenges.items.orbit_object.startCamBtn}</span>
+                      </button>
+                    )}
+
+                    {cameraStarted && (
+                      <div className="space-y-2">
+                        <div className="aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">
+                          <video ref={videoRef} width={320} height={240} playsInline muted className="h-full w-full object-cover" />
+                        </div>
+                        <button type="button" onClick={handleCaptureObjectPhoto} className="min-h-10 w-full rounded-md bg-success px-4 text-sm font-semibold text-inverse">
+                          {t.challenges.items.orbit_object.snapBtn}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {currentChallenge.id === "camera_sway" && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-primary">{t.challenges.items.camera_sway.title}</h3>
+
+                {cameraStarted && (
+                  <div className="relative aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">
+                    <video ref={videoRef} width={320} height={240} playsInline muted className="h-full w-full -scale-x-100 object-cover" />
+                  </div>
+                )}
+
+                {!cameraStarted && !aiResult?.passed && !isValidating && (
+                  <button
+                    type="button"
+                    onClick={handleStartSwayCamera}
+                    className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand-hover"
+                  >
+                    <SystemVectorIcon name="camera" className="h-4 w-4" />
+                    <span>{t.challenges.items.camera_sway.startBtn}</span>
+                  </button>
+                )}
+
+                {cameraStarted && !sensorWarning && <p className="text-center text-xs text-success">{t.challenges.items.camera_sway.moveHint}</p>}
+              </div>
+            )}
+
+            {sensorWarning && (
+              <div role="alert" className="flex items-start gap-2 rounded-md border border-warning bg-warning/10 p-2.5 text-xs text-warning">
+                <SystemVectorIcon name="alert-triangle" className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{sensorWarning}</span>
+              </div>
+            )}
+
+            {isValidating && (
+              <p role="status" className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">
+                {t.challenges.validating}
               </p>
+            )}
 
-              {aiResult.passed ? (
-                <button type="button" onClick={handleAdvanceStep} className="min-h-10 w-full rounded-md bg-success px-4 text-sm font-semibold text-inverse hover:opacity-95">
-                  {advanceButtonLabel}
-                </button>
-              ) : (
-                <button type="button" onClick={resetCurrentStepState} className="min-h-10 w-full rounded-md border border-danger bg-card px-4 text-xs font-medium text-primary hover:bg-chip">
-                  {t.challenges.retryBtn}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+            {aiResult && !isValidating && (
+              <div role={aiResult.passed ? "status" : "alert"} className={`rounded-lg border p-3 space-y-2.5 ${aiResult.passed ? "border-success bg-success/10" : "border-danger bg-danger/10"}`}>
+                <p className={`flex items-center gap-1.5 text-xs font-semibold ${aiResult.passed ? "text-success" : "text-danger"}`}>
+                  {aiResult.passed && <SystemVectorIcon name="check" className="h-3.5 w-3.5" />}
+                  <span>{aiResult.feedback}</span>
+                </p>
+
+                {aiResult.passed ? (
+                  <button type="button" onClick={handleAdvanceStep} className="min-h-10 w-full rounded-md bg-success px-4 text-sm font-semibold text-inverse hover:opacity-95">
+                    {advanceButtonLabel}
+                  </button>
+                ) : (
+                  <button type="button" onClick={resetCurrentStepState} className="min-h-10 w-full rounded-md border border-danger bg-card px-4 text-xs font-medium text-primary hover:bg-chip">
+                    {t.challenges.retryBtn}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         <button
           type="button"
