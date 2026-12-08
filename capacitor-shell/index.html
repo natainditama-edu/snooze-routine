@@ -2,10 +2,7 @@
 <html lang="id">
   <head>
     <meta charset="utf-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>SnoozeRoutine</title>
     <style>
       :root {
@@ -30,7 +27,10 @@
         padding: 20px;
         background: var(--bg-canvas);
         color: var(--text-primary);
-        font-family: system-ui, -apple-system, sans-serif;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
       }
       .card {
         width: 100%;
@@ -82,19 +82,10 @@
   <body>
     <main class="card">
       <h1>SnoozeRoutine Native Shell</h1>
-      <p>
-        Masukkan URL server Next.js SnoozeRoutine (contoh: URL tunnel ngrok atau
-        IP lokal jaringan Wi-Fi) untuk memuat antarmuka dengan jembatan native
-        Android.
-      </p>
+      <p>Masukkan URL server Next.js SnoozeRoutine (contoh: URL tunnel ngrok atau IP lokal jaringan Wi-Fi) untuk memuat antarmuka dengan jembatan native Android.</p>
       <form id="connect-form">
         <label for="server-url">URL Server Aplikasi</label>
-        <input
-          id="server-url"
-          type="url"
-          required
-          placeholder="https://2977-85-155-79-10.ngrok-free.app"
-        />
+        <input id="server-url" type="url" required placeholder="https://2977-85-155-79-10.ngrok-free.app" />
         <button type="submit">Hubungkan ke SnoozeRoutine</button>
       </form>
     </main>
@@ -104,15 +95,13 @@
         var input = document.getElementById("server-url");
         var saved = localStorage.getItem(KEY) || "https://2977-85-155-79-10.ngrok-free.app";
         input.value = saved;
-        document
-          .getElementById("connect-form")
-          .addEventListener("submit", function (e) {
-            e.preventDefault();
-            var url = input.value.trim();
-            if (!url) return;
-            localStorage.setItem(KEY, url);
-            window.location.replace(url);
-          });
+        document.getElementById("connect-form").addEventListener("submit", function (e) {
+          e.preventDefault();
+          var url = input.value.trim();
+          if (!url) return;
+          localStorage.setItem(KEY, url);
+          window.location.replace(url);
+        });
       })();
     </script>
   </body>
