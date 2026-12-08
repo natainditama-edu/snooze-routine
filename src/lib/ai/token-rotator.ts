@@ -1,4 +1,5 @@
 import type { AIValidationRequest, AIValidationResponse, Locale, TokenAttemptTrace } from "../types";
+import { getChallengeSpec } from "../utils/challenge-catalog";
 
 type ProviderKind = "gemini" | "groq" | "openrouter";
 
@@ -46,6 +47,7 @@ export function getServerConfiguredKeys(): string[] {
     ...splitRawKeys(process.env.GROQ_API_KEYS),
     ...splitRawKeys(process.env.OPENROUTER_API_KEYS),
   ];
+
   return Array.from(new Set(merged));
 }
 
@@ -63,6 +65,7 @@ function stripDataUrlPrefix(dataUrl?: string): {
 } | null {
   if (!dataUrl) return null;
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+
   if (match) {
     return { mimeType: match[1], base64: match[2] };
   }
@@ -72,32 +75,53 @@ function stripDataUrlPrefix(dataUrl?: string): {
 function buildValidationPrompt(req: AIValidationRequest): string {
   const langName = LOCALE_LANGUAGE_NAMES[req.locale] ?? "English";
   const metricsJson = JSON.stringify(req.sensorMetrics ?? {});
+  const spec = getChallengeSpec(req.challengeType);
+  const target = req.targetPrompt ?? spec.copy.en.targetPrompt;
+  const jsonRule = `Reply ONLY valid JSON: {"passed": boolean, "confidence": number, "feedback": "1 short plain sentence in ${langName}, no emojis, no em-dashes"}.`;
 
   switch (req.challengeType) {
     case "typing_oath":
       return `Validate a bedtime unlock reflection. User typed: "${req.userText ?? ""}".
-Check if it is coherent human writing of at least 10 words (reject random keyboard mashing or repeated filler words).
-Reply ONLY valid JSON: {"passed": boolean, "confidence": number, "feedback": "1 short plain sentence in ${langName}, no emojis, no em-dashes"}.`;
+Check if it is coherent human writing of at least 10 words explaining a real reason (reject keyboard mashing or repeated filler words).
+${jsonRule}`;
+
+    case "sleep_apology":
+      return `Validate a playful bedtime apology note written to tomorrow morning's self. User typed: "${req.userText ?? ""}".
+Pass if it is genuine, readable human writing apologizing to tomorrow's self for staying up late (humor is welcome; reject gibberish or repeated filler words).
+${jsonRule}`;
+
+    case "sleep_haiku":
+      return `Validate a short midnight sleep poem or rhyme about putting the phone away and going to sleep. User typed: "${req.userText ?? ""}".
+Pass if it is a readable short poem, rhyme, or haiku related to sleep, bedtime, or stopping phone scrolling (reject random gibberish or off-topic filler).
+${jsonRule}`;
 
     case "camera_pose":
-      return `Validate a bedtime camera pose check. Requested pose: "${req.targetPrompt ?? "calm hand pose facing camera"}".
-Sensor metrics: ${metricsJson}. If an image is attached, verify a real person is visible in frame (reject covered black frames).
-Reply ONLY valid JSON: {"passed": boolean, "confidence": number, "feedback": "1 short plain sentence in ${langName}, no emojis, no em-dashes"}.`;
+    case "sleepy_salute":
+    case "yawn_freeze":
+      return `Validate a bedtime camera pose check (${req.challengeType}). Requested pose: "${target}".
+Sensor metrics: ${metricsJson}. If an image is attached, verify a real person is visible performing or approximating the requested pose (reject covered black frames or empty walls).
+${jsonRule}`;
 
     case "mic_humming":
-      return `Validate a quiet bedtime humming check. Acoustic metrics: ${metricsJson}.
-If audio is attached, verify gentle steady vocal humming rather than shouting.
-Reply ONLY valid JSON: {"passed": boolean, "confidence": number, "feedback": "1 short plain sentence in ${langName}, no emojis, no em-dashes"}.`;
+    case "whisper_pledge":
+    case "slow_exhale":
+      return `Validate a quiet bedtime microphone check (${req.challengeType}). Expected sound: "${target}".
+Acoustic metrics: ${metricsJson}. If audio is attached, verify calm quiet vocal/breath sound inside the nighttime range rather than shouting or pure silence.
+${jsonRule}`;
 
     case "orbit_object":
-      return `Validate a bedtime object photo check. Requested item: "${req.targetPrompt ?? "pillow, blanket, or water cup"}".
-Sensor metrics: ${metricsJson}. If an image is attached, verify a bedroom or desk object is visible and the lens is not covered black.
-Reply ONLY valid JSON: {"passed": boolean, "confidence": number, "feedback": "1 short plain sentence in ${langName}, no emojis, no em-dashes"}.`;
+    case "charger_proof":
+    case "dark_ceiling":
+      return `Validate a bedtime room photo check (${req.challengeType}). Requested subject: "${target}".
+Sensor metrics: ${metricsJson}. If an image is attached, verify a real bedroom, ceiling, lamp, charger, or sleep-related object is visible and the camera is not covered black.
+${jsonRule}`;
 
     case "camera_sway":
-      return `Validate a gentle shoulder stretch check. Motion metrics: ${metricsJson}.
-If image frame(s) are attached, confirm a person is present in front of the camera.
-Reply ONLY valid JSON: {"passed": boolean, "confidence": number, "feedback": "1 short plain sentence in ${langName}, no emojis, no em-dashes"}.`;
+    case "slow_head_nod":
+    case "gentle_wave":
+      return `Validate a gentle bedtime camera motion check (${req.challengeType}). Expected movement: "${target}".
+Motion metrics: ${metricsJson}. If image frame(s) are attached, confirm a real person is visible in front of the camera performing calm motion (reject covered black frames).
+${jsonRule}`;
   }
 }
 
@@ -114,17 +138,21 @@ function safeParseJsonVerdict(rawText: string): { passed: boolean; confidence: n
       .replace(/```json/gi, "")
       .replace(/```/g, "")
       .trim();
+
     const firstBrace = cleaned.indexOf("{");
     const lastBrace = cleaned.lastIndexOf("}");
+
     if (firstBrace === -1 || lastBrace === -1) return null;
     const obj = JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as {
       passed?: unknown;
       confidence?: unknown;
       feedback?: unknown;
     };
+
     if (typeof obj.passed !== "boolean") return null;
     const confidence = typeof obj.confidence === "number" ? Math.max(0, Math.min(1, obj.confidence)) : 0.85;
     const feedback = typeof obj.feedback === "string" && obj.feedback.trim().length > 0 ? obj.feedback.replace(/[\u2013\u2014]/g, "-") : "OK";
+
     return { passed: obj.passed, confidence, feedback };
   } catch {
     return null;
@@ -140,12 +168,14 @@ async function callGeminiApi(apiKey: string, req: AIValidationRequest, prompt: s
       inline_data: { mime_type: img1.mimeType, data: img1.base64 },
     });
   }
+
   const img2 = stripDataUrlPrefix(req.secondaryImageBase64);
   if (img2) {
     parts.push({
       inline_data: { mime_type: img2.mimeType, data: img2.base64 },
     });
   }
+
   if (req.audioBase64) {
     const aud = stripDataUrlPrefix(req.audioBase64);
     if (aud) {
@@ -177,8 +207,8 @@ async function callGeminiApi(apiKey: string, req: AIValidationRequest, prompt: s
   if (!response.ok) {
     return {
       ok: false,
-      rateLimited: response.status === 429 || response.status === 503,
       httpStatus: response.status,
+      rateLimited: response.status === 429 || response.status === 503,
     };
   }
 
@@ -187,8 +217,10 @@ async function callGeminiApi(apiKey: string, req: AIValidationRequest, prompt: s
       content?: { parts?: Array<{ text?: string }> };
     }>;
   };
+
   const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
   const parsed = safeParseJsonVerdict(text);
+
   if (!parsed) {
     return { ok: false, rateLimited: false, httpStatus: 200 };
   }
@@ -197,7 +229,6 @@ async function callGeminiApi(apiKey: string, req: AIValidationRequest, prompt: s
 
 async function callChatCompletionsApi(provider: "groq" | "openrouter", apiKey: string, prompt: string, signal: AbortSignal): Promise<ProviderCallResult> {
   const endpoint = provider === "groq" ? "https://api.groq.com/openai/v1/chat/completions" : "https://openrouter.ai/api/v1/chat/completions";
-
   const model = provider === "groq" ? "openai/gpt-oss-20b" : "openrouter/free";
 
   const response = await fetch(endpoint, {
@@ -226,8 +257,10 @@ async function callChatCompletionsApi(provider: "groq" | "openrouter", apiKey: s
   const data = (await response.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
   };
+
   const text = data.choices?.[0]?.message?.content ?? "";
   const parsed = safeParseJsonVerdict(text);
+
   if (!parsed) {
     return { ok: false, rateLimited: false, httpStatus: 200 };
   }
@@ -268,22 +301,25 @@ function evaluateLocalSensorGuard(req: AIValidationRequest): {
   feedback: string;
 } {
   const msg = FALLBACK_MESSAGES[req.locale] ?? FALLBACK_MESSAGES.en;
+  const spec = getChallengeSpec(req.challengeType);
 
-  if (req.challengeType === "typing_oath") {
+  if (spec.mode === "typing") {
     const text = (req.userText ?? "").trim();
     const words = text.split(/\s+/).filter((w) => w.length >= 2);
     const unique = new Set(words.map((w) => w.toLowerCase()));
     const hasMash = /(.)\1{4,}|asdf|qwerty|zxcv/i.test(text);
-    const minWords = req.locale === "zh" || req.locale === "ja" ? 1 : 12;
-    const minChars = 24;
+    const isCjk = req.locale === "zh" || req.locale === "ja";
+    const minWords = isCjk ? 1 : spec.requiresExactOath ? 12 : 8;
+    const minChars = isCjk ? 16 : 24;
+    const oathOk = spec.requiresExactOath ? Boolean(req.sensorMetrics?.exactOathMatched) : true;
 
-    if (!req.sensorMetrics?.exactOathMatched || text.length < minChars || words.length < minWords || (minWords > 1 && unique.size < 6) || hasMash) {
+    if (!oathOk || text.length < minChars || words.length < minWords || (minWords > 1 && unique.size < 5) || hasMash) {
       return { passed: false, confidence: 0.95, feedback: msg.failOath };
     }
     return { passed: true, confidence: 0.9, feedback: msg.pass };
   }
 
-  if (req.challengeType === "camera_pose") {
+  if (spec.mode === "pose") {
     const ok = Boolean(req.imageBase64 && req.imageBase64.length > 800) && (req.sensorMetrics?.stabilityScore ?? 0) >= 0.55;
     return {
       passed: ok,
@@ -292,7 +328,7 @@ function evaluateLocalSensorGuard(req: AIValidationRequest): {
     };
   }
 
-  if (req.challengeType === "mic_humming") {
+  if (spec.mode === "mic") {
     const ok = (req.sensorMetrics?.steadyRatio ?? 0) >= 0.5;
     return {
       passed: ok,
@@ -301,7 +337,7 @@ function evaluateLocalSensorGuard(req: AIValidationRequest): {
     };
   }
 
-  if (req.challengeType === "orbit_object") {
+  if (spec.mode === "object") {
     const ok = Boolean(req.imageBase64 && req.imageBase64.length > 800);
     return {
       passed: ok,
@@ -319,8 +355,10 @@ function evaluateLocalSensorGuard(req: AIValidationRequest): {
 }
 
 export async function validateChallengeWithMultiTokenAI(req: AIValidationRequest): Promise<AIValidationResponse> {
-  if (req.challengeType === "typing_oath") {
+  const spec = getChallengeSpec(req.challengeType);
+  if (spec.mode === "typing") {
     const guard = evaluateLocalSensorGuard(req);
+
     if (!guard.passed) {
       return {
         passed: false,
@@ -359,6 +397,7 @@ export async function validateChallengeWithMultiTokenAI(req: AIValidationRequest
   for (let i = 0; i < pool.length; i++) {
     const entry = pool[(startIdx + i) % pool.length];
     const cd = tokenCooldownMap.get(entry.key);
+
     if (cd && cd.cooldownUntil > now) {
       cooling.push(entry);
     } else {
@@ -405,6 +444,7 @@ export async function validateChallengeWithMultiTokenAI(req: AIValidationRequest
           httpStatus: result.httpStatus,
           latencyMs,
         });
+
         return {
           passed: result.parsed.passed,
           confidence: result.parsed.confidence,
@@ -434,6 +474,7 @@ export async function validateChallengeWithMultiTokenAI(req: AIValidationRequest
         cooldownUntil: Date.now() + 45_000,
         failures: (tokenCooldownMap.get(tokenEntry.key)?.failures ?? 0) + 1,
       });
+
       traces.push({
         attempt: i + 1,
         tokenSlot: tokenEntry.slotLabel,

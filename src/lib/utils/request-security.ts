@@ -1,8 +1,9 @@
 import type { NextRequest } from "next/server";
 import type { AIValidationRequest, ChallengeType, Locale } from "../types";
+import { ALL_CHALLENGE_TYPES } from "./challenge-catalog";
 import { isValidLocale } from "./locale-detection";
 
-const ALLOWED_CHALLENGES = new Set<ChallengeType>(["typing_oath", "camera_pose", "mic_humming", "orbit_object", "camera_sway"]);
+const ALLOWED_CHALLENGES = new Set<ChallengeType>(ALL_CHALLENGE_TYPES);
 const IMAGE_DATA_URL_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const AUDIO_DATA_URL_RE = /^data:audio\/[a-zA-Z0-9.+-]{1,32}(;codecs=[a-zA-Z0-9.,_-]{1,32})?;base64,[A-Za-z0-9+/=]+$/;
 const MAX_MEDIA_CHARS = 950_000;

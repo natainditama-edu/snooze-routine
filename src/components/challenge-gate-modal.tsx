@@ -5,6 +5,7 @@ import { validateChallengeOnServer } from "@/lib/ai/validate-action";
 import { useI18n } from "@/lib/i18n/context";
 import type { AIValidationRequest, AIValidationResponse, ChallengeDefinition, SocialAppId } from "@/lib/types";
 import { getNativeLockerStatus, isCapacitorAndroid, openNativeAppSystemSettings, requestNativeMediaPermissions } from "@/lib/utils/capacitor-bridge";
+import { getChallengeSpec } from "@/lib/utils/challenge-catalog";
 import { captureVideoSnapshot, encodeBlobBase64 } from "@/lib/utils/media-encoding";
 import { getActiveChallengeSequence } from "@/lib/utils/sleep-metrics";
 import { SOCIAL_APP_NAMES } from "@/lib/utils/social-apps";
@@ -30,8 +31,10 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
   const [requestingSensors, setRequestingSensors] = useState<boolean>(false);
 
   const [stepIndex, setStepIndex] = useState<number>(0);
-  const sequence = useMemo<ChallengeDefinition[]>(() => getActiveChallengeSequence(bolosCount), [bolosCount]);
+  const [sequence] = useState<ChallengeDefinition[]>(() => getActiveChallengeSequence(bolosCount));
   const currentChallenge = useMemo(() => sequence[stepIndex] ?? sequence[0], [sequence, stepIndex]);
+  const currentSpec = useMemo(() => getChallengeSpec(currentChallenge.id), [currentChallenge.id]);
+  const currentCopy = useMemo(() => currentSpec.copy[locale] ?? currentSpec.copy.en, [currentSpec, locale]);
 
   const [isValidating, setIsValidating] = useState<boolean>(false);
   const [aiResult, setAiResult] = useState<AIValidationResponse | null>(null);
@@ -49,8 +52,6 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
 
   const [cameraStarted, setCameraStarted] = useState<boolean>(false);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
-  const poseVariantIdx = useMemo(() => bolosCount % 3, [bolosCount]);
-  const objectVariantIdx = useMemo(() => (bolosCount + 1) % 3, [bolosCount]);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -323,12 +324,17 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
   );
 
   const targetOath = t.challenges.items.typing_oath.oathText;
-  const oathMatched = useMemo(() => typedOath === targetOath, [targetOath, typedOath]);
+  const oathMatched = useMemo(() => (!currentSpec.requiresExactOath ? true : typedOath === targetOath), [currentSpec.requiresExactOath, targetOath, typedOath]);
   const isCjkLocale = useMemo(() => locale === "zh" || locale === "ja", [locale]);
+  const minRequiredWords = useMemo(() => (currentSpec.requiresExactOath ? 12 : 8), [currentSpec.requiresExactOath]);
+  const minRequiredChars = useMemo(() => (isCjkLocale ? 16 : 24), [isCjkLocale]);
 
   // prettier-ignore
   const reasonWords = useMemo(() => reasonText.trim().split(/\s+/).filter((w) => w.length >= 2), [reasonText]);
-  const reasonReady = useMemo(() => (isCjkLocale ? reasonText.trim().length >= 24 : reasonWords.length >= 12 && reasonText.trim().length >= 24), [isCjkLocale, reasonText, reasonWords.length]);
+  const reasonReady = useMemo(
+    () => (isCjkLocale ? reasonText.trim().length >= minRequiredChars : reasonWords.length >= minRequiredWords && reasonText.trim().length >= minRequiredChars),
+    [isCjkLocale, minRequiredChars, minRequiredWords, reasonText, reasonWords.length],
+  );
 
   const handleOathInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -362,7 +368,8 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
       e.preventDefault();
 
       void submitAiValidation({
-        challengeType: "typing_oath",
+        challengeType: currentChallenge.id,
+        targetPrompt: currentCopy.targetPrompt,
         userText: reasonText,
         sensorMetrics: {
           durationCompleted: 1,
@@ -370,7 +377,7 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
         },
       });
     },
-    [oathMatched, reasonText, submitAiValidation],
+    [currentChallenge.id, currentCopy.targetPrompt, oathMatched, reasonText, submitAiValidation],
   );
 
   const startCameraChallenge = useCallback(
@@ -476,8 +483,8 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
 
             if (mode === "pose") {
               void submitAiValidation({
-                challengeType: "camera_pose",
-                targetPrompt: t.challenges.items.camera_pose.poses[poseVariantIdx],
+                challengeType: currentChallenge.id,
+                targetPrompt: currentCopy.targetPrompt,
                 imageBase64: snapshot,
                 sensorMetrics: {
                   durationCompleted: targetSec,
@@ -486,7 +493,8 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
               });
             } else {
               void submitAiValidation({
-                challengeType: "camera_sway",
+                challengeType: currentChallenge.id,
+                targetPrompt: currentCopy.targetPrompt,
                 imageBase64: snapshot,
                 secondaryImageBase64: midFrameRef.current,
                 sensorMetrics: {
@@ -502,7 +510,7 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
         setSensorWarning(t.challenges.cameraDenied);
       }
     },
-    [currentChallenge.durationSeconds, poseVariantIdx, stopAllMedia, submitAiValidation, t],
+    [currentChallenge.durationSeconds, currentChallenge.id, currentCopy.targetPrompt, stopAllMedia, submitAiValidation, t],
   );
 
   const startMicHummingChallenge = useCallback(async () => {
@@ -602,7 +610,8 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
             }
 
             await submitAiValidation({
-              challengeType: "mic_humming",
+              challengeType: currentChallenge.id,
+              targetPrompt: currentCopy.targetPrompt,
               audioBase64: audioB64,
               audioMimeType: mime,
               sensorMetrics: {
@@ -617,7 +626,7 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
       setMicPerm("denied");
       setSensorWarning(t.challenges.micDenied);
     }
-  }, [currentChallenge.durationSeconds, stopAllMedia, submitAiValidation, t]);
+  }, [currentChallenge.durationSeconds, currentChallenge.id, currentCopy.targetPrompt, stopAllMedia, submitAiValidation, t]);
 
   useEffect(() => {
     if (!isHoldingOrbit || orbitDone) return;
@@ -658,18 +667,17 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
 
   const handleCaptureObjectPhoto = useCallback(() => {
     const snap = captureVideoSnapshot(videoRef.current);
-    const targetObj = t.challenges.items.orbit_object.objects[objectVariantIdx];
 
     stopAllMedia();
     void submitAiValidation({
-      challengeType: "orbit_object",
-      targetPrompt: targetObj,
+      challengeType: currentChallenge.id,
+      targetPrompt: currentCopy.targetPrompt,
       imageBase64: snap,
       sensorMetrics: {
         durationCompleted: currentChallenge.durationSeconds,
       },
     });
-  }, [currentChallenge.durationSeconds, objectVariantIdx, stopAllMedia, submitAiValidation, t]);
+  }, [currentChallenge.durationSeconds, currentChallenge.id, currentCopy.targetPrompt, stopAllMedia, submitAiValidation]);
 
   const handleStartPoseCamera = useCallback(() => {
     void startCameraChallenge("pose");
@@ -762,11 +770,11 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
           <span className="shrink-0 font-mono text-xs font-medium text-warning">{stepOfLabel}</span>
         </div>
 
-        <div className="grid grid-cols-5 gap-1.5">
+        <div className="flex gap-1.5">
           {sequence.map((ch, idx) => {
             const done = sensorsReady && (idx < stepIndex || (idx === stepIndex && aiResult?.passed));
             const active = sensorsReady && idx === stepIndex;
-            return <div key={ch.code} className={`h-1.5 rounded-full transition-colors duration-150 ${done ? "bg-success" : active ? "bg-accent" : "bg-subtle"}`} />;
+            return <div key={ch.code} className={`h-1.5 flex-1 rounded-full transition-colors duration-150 ${done ? "bg-success" : active ? "bg-accent" : "bg-subtle"}`} />;
           })}
         </div>
 
@@ -856,52 +864,59 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
               )}
             </div>
 
-            {currentChallenge.id === "typing_oath" && (
+            {currentChallenge.mode === "typing" && (
               <form onSubmit={handleValidateTyping} className="space-y-3">
-                <h3 className="text-sm font-semibold text-primary">{t.challenges.items.typing_oath.title}</h3>
+                <h3 className="text-sm font-semibold text-primary">{currentCopy.title}</h3>
+                <p className="text-xs leading-relaxed text-secondary">{currentCopy.instruction}</p>
 
-                <p className="select-none rounded-md border border-subtle bg-card p-3 text-xs leading-relaxed">
-                  <span className="text-success">{targetOath.slice(0, typedOath.length)}</span>
-                  <span className="text-secondary">{targetOath.slice(typedOath.length)}</span>
-                </p>
-
-                <div>
-                  <label htmlFor={`${baseId}-oath`} className="block text-xs font-medium text-secondary">
-                    {t.challenges.items.typing_oath.oathLabel}
-                  </label>
-                  <input
-                    id={`${baseId}-oath`}
-                    type="text"
-                    value={typedOath}
-                    onChange={handleOathInputChange}
-                    onPaste={handleBlockPaste}
-                    disabled={isValidating || Boolean(aiResult?.passed)}
-                    placeholder={t.challenges.items.typing_oath.oathPlaceholder}
-                    className="mt-1 h-9 w-full rounded-md border border-control bg-card px-2.5 py-1 text-sm text-primary placeholder-secondary"
-                  />
-                  {typoNotice && (
-                    <p role="alert" className="mt-1 text-xs text-danger">
-                      {typoNotice}
+                {currentSpec.requiresExactOath && (
+                  <>
+                    <p className="select-none rounded-md border border-subtle bg-card p-3 text-xs leading-relaxed">
+                      <span className="text-success">{targetOath.slice(0, typedOath.length)}</span>
+                      <span className="text-secondary">{targetOath.slice(typedOath.length)}</span>
                     </p>
-                  )}
-                </div>
+
+                    <div>
+                      <label htmlFor={`${baseId}-oath`} className="block text-xs font-medium text-secondary">
+                        {t.challenges.items.typing_oath.oathLabel}
+                      </label>
+                      <input
+                        id={`${baseId}-oath`}
+                        type="text"
+                        value={typedOath}
+                        onChange={handleOathInputChange}
+                        onPaste={handleBlockPaste}
+                        disabled={isValidating || Boolean(aiResult?.passed)}
+                        placeholder={t.challenges.items.typing_oath.oathPlaceholder}
+                        className="mt-1 h-9 w-full rounded-md border border-control bg-card px-2.5 py-1 text-sm text-primary placeholder-secondary"
+                      />
+                      {typoNotice && (
+                        <p role="alert" className="mt-1 text-xs text-danger">
+                          {typoNotice}
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
 
                 <div>
                   <div className="flex items-center justify-between">
                     <label htmlFor={`${baseId}-reason`} className="text-xs font-medium text-secondary">
-                      {t.challenges.items.typing_oath.reasonLabel}
+                      {currentSpec.requiresExactOath ? t.challenges.items.typing_oath.reasonLabel : currentCopy.title}
                     </label>
-                    <span className={`font-mono text-xs ${reasonReady ? "text-success" : "text-secondary"}`}>{isCjkLocale ? `${reasonText.trim().length}/24` : `${reasonWords.length}/12`}</span>
+                    <span className={`font-mono text-xs ${reasonReady ? "text-success" : "text-secondary"}`}>
+                      {isCjkLocale ? `${reasonText.trim().length}/${minRequiredChars}` : `${reasonWords.length}/${minRequiredWords}`}
+                    </span>
                   </div>
                   <textarea
                     id={`${baseId}-reason`}
-                    rows={2}
+                    rows={3}
                     maxLength={600}
                     value={reasonText}
                     onChange={handleReasonInputChange}
                     onPaste={handleBlockPaste}
                     disabled={!oathMatched || isValidating || Boolean(aiResult?.passed)}
-                    placeholder={t.challenges.items.typing_oath.reasonPlaceholder}
+                    placeholder={currentSpec.requiresExactOath ? t.challenges.items.typing_oath.reasonPlaceholder : currentCopy.instruction}
                     className="mt-1 w-full rounded-md border border-control bg-card px-2.5 py-1.5 text-sm text-primary placeholder-secondary disabled:opacity-50"
                   />
                 </div>
@@ -918,10 +933,10 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
               </form>
             )}
 
-            {currentChallenge.id === "camera_pose" && (
+            {currentChallenge.mode === "pose" && (
               <div className="space-y-3">
-                <h3 className="text-sm font-semibold text-primary">{t.challenges.items.camera_pose.title}</h3>
-                <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{t.challenges.items.camera_pose.poses[poseVariantIdx]}</p>
+                <h3 className="text-sm font-semibold text-primary">{currentCopy.title}</h3>
+                <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{currentCopy.instruction}</p>
 
                 {cameraStarted && (
                   <div className="relative aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">
@@ -944,9 +959,10 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
               </div>
             )}
 
-            {currentChallenge.id === "mic_humming" && (
+            {currentChallenge.mode === "mic" && (
               <div className="space-y-3">
-                <h3 className="text-sm font-semibold text-primary">{t.challenges.items.mic_humming.title}</h3>
+                <h3 className="text-sm font-semibold text-primary">{currentCopy.title}</h3>
+                <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{currentCopy.instruction}</p>
 
                 {micStarted && (
                   <div className="space-y-2 rounded-md border border-subtle bg-card p-3">
@@ -977,9 +993,9 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
               </div>
             )}
 
-            {currentChallenge.id === "orbit_object" && (
+            {currentChallenge.mode === "object" && (
               <div className="space-y-3">
-                <h3 className="text-sm font-semibold text-primary">{t.challenges.items.orbit_object.title}</h3>
+                <h3 className="text-sm font-semibold text-primary">{currentCopy.title}</h3>
 
                 {!orbitDone ? (
                   <div className="space-y-2.5">
@@ -1007,7 +1023,7 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
                 ) : (
                   <div className="space-y-2.5">
                     <p className="text-xs text-secondary">{t.challenges.items.orbit_object.photoHint}</p>
-                    <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{t.challenges.items.orbit_object.objects[objectVariantIdx]}</p>
+                    <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{currentCopy.instruction}</p>
 
                     {!cameraStarted && !aiResult?.passed && !isValidating && (
                       <button
@@ -1035,9 +1051,10 @@ export const ChallengeGateModal = memo(function ChallengeGateModal({ bolosCount,
               </div>
             )}
 
-            {currentChallenge.id === "camera_sway" && (
+            {currentChallenge.mode === "sway" && (
               <div className="space-y-3">
-                <h3 className="text-sm font-semibold text-primary">{t.challenges.items.camera_sway.title}</h3>
+                <h3 className="text-sm font-semibold text-primary">{currentCopy.title}</h3>
+                <p className="rounded-md border border-brand bg-brand/15 p-3 text-xs font-medium text-primary">{currentCopy.instruction}</p>
 
                 {cameraStarted && (
                   <div className="relative aspect-4/3 overflow-hidden rounded-lg border border-subtle bg-media">

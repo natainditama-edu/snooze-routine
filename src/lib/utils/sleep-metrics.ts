@@ -1,4 +1,5 @@
 import type { ChallengeDefinition, DailySleepRecord, Locale } from "../types";
+import { CHALLENGE_CATALOG } from "./challenge-catalog";
 import { formatLocalDateKey } from "./time-format";
 
 export interface DaySlotSummary {
@@ -7,25 +8,32 @@ export interface DaySlotSummary {
   record: DailySleepRecord | null;
 }
 
-export function getRequiredChallengeCount(bolosCount: number): 3 | 4 | 5 {
-  if (bolosCount <= 0) return 3;
-  if (bolosCount === 1) return 4;
+export function getRequiredChallengeCount(bolosCount: number): 2 | 3 | 4 | 5 {
+  if (bolosCount <= 0) return 2;
+  if (bolosCount === 1) return 3;
+  if (bolosCount === 2) return 4;
   return 5;
 }
 
 export function getActiveChallengeSequence(bolosCount: number): ChallengeDefinition[] {
   const count = getRequiredChallengeCount(bolosCount);
-  const extraSeconds = Math.min(bolosCount * 10, 30);
+  const extraSeconds = Math.min(bolosCount * 5, 15);
 
-  const all: ChallengeDefinition[] = [
-    { id: "typing_oath", code: "CH-01", durationSeconds: 0 },
-    { id: "camera_pose", code: "CH-02", durationSeconds: 30 + extraSeconds },
-    { id: "mic_humming", code: "CH-03", durationSeconds: 30 + extraSeconds },
-    { id: "orbit_object", code: "CH-04", durationSeconds: 25 + extraSeconds },
-    { id: "camera_sway", code: "CH-05", durationSeconds: 35 + extraSeconds },
-  ];
+  const pool: ChallengeDefinition[] = CHALLENGE_CATALOG.map((spec) => ({
+    id: spec.id,
+    code: spec.code,
+    mode: spec.mode,
+    durationSeconds: spec.baseDurationSeconds > 0 ? spec.baseDurationSeconds + extraSeconds : 0,
+  }));
 
-  return all.slice(0, count);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+
+  return pool.slice(0, count);
 }
 
 export function upsertDailyRecord(records: DailySleepRecord[], dateKey: string, update: { onTime: boolean; bolosDelta: number; savedDelta: number }): DailySleepRecord[] {

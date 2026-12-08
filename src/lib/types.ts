@@ -29,11 +29,29 @@ export interface BrainDumpItem {
   createdAt: string;
 }
 
-export type ChallengeType = "typing_oath" | "camera_pose" | "mic_humming" | "orbit_object" | "camera_sway";
+export type ChallengeEngineMode = "typing" | "pose" | "mic" | "object" | "sway";
+
+export type ChallengeType =
+  | "typing_oath"
+  | "sleep_apology"
+  | "sleep_haiku"
+  | "camera_pose"
+  | "sleepy_salute"
+  | "yawn_freeze"
+  | "mic_humming"
+  | "whisper_pledge"
+  | "slow_exhale"
+  | "orbit_object"
+  | "charger_proof"
+  | "dark_ceiling"
+  | "camera_sway"
+  | "slow_head_nod"
+  | "gentle_wave";
 
 export interface ChallengeDefinition {
   id: ChallengeType;
   code: string;
+  mode: ChallengeEngineMode;
   durationSeconds: number;
 }
 

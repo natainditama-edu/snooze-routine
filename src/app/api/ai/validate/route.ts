@@ -1,11 +1,11 @@
 import { connection, type NextRequest } from "next/server";
 import { getServerConfiguredKeys, validateChallengeWithMultiTokenAI } from "@/lib/ai/token-rotator";
-import type { ChallengeType, Locale } from "@/lib/types";
+import type { Locale } from "@/lib/types";
 import { createJsonErrorResponse, createJsonSuccessResponse } from "@/lib/utils/api-response";
+import { ALL_CHALLENGE_TYPES } from "@/lib/utils/challenge-catalog";
 import { checkRateLimit, parseAndValidateAiPayload, verifySameOriginRequest } from "@/lib/utils/request-security";
 
 const MAX_PAYLOAD_CHARACTERS = 2_200_000;
-const SUPPORTED_CHALLENGES: readonly ChallengeType[] = ["typing_oath", "camera_pose", "mic_humming", "orbit_object", "camera_sway"];
 const SUPPORTED_LOCALES: readonly Locale[] = ["id", "en", "zh", "es", "ja"];
 
 export async function GET() {
@@ -23,7 +23,8 @@ export async function GET() {
       ready: hasServerKeys,
       mode: hasServerKeys ? "multi-provider-ai" : "local-sensor-fallback",
       serverKeysCount: serverKeys.length,
-      supportedChallenges: SUPPORTED_CHALLENGES,
+      supportedChallenges: ALL_CHALLENGE_TYPES,
+      totalChallenges: ALL_CHALLENGE_TYPES.length,
       supportedLocales: SUPPORTED_LOCALES,
     },
   });
@@ -136,13 +137,14 @@ export async function POST(request: NextRequest) {
       message: "Challenge verification payload failed schema validation. Check challengeType, locale, media data URLs, and sensorMetrics.",
       error: {
         reason: "One or more fields are missing, use an unsupported enum value, or violate media Data URL format rules.",
-        suggestion: "Ensure challengeType is one of 'typing_oath', 'camera_pose', 'mic_humming', 'orbit_object', or 'camera_sway', and media fields use valid base64 data URLs.",
+        suggestion: `Ensure challengeType is one of the ${ALL_CHALLENGE_TYPES.length} supported challenge IDs (${ALL_CHALLENGE_TYPES.join(", ")}), and media fields use valid base64 data URLs.`,
       },
     });
   }
 
   try {
     const verdict = await validateChallengeWithMultiTokenAI(validatedPayload);
+
     return createJsonSuccessResponse({
       status: 200,
       code: verdict.passed ? "CHALLENGE_VERIFICATION_PASSED" : "CHALLENGE_VERIFICATION_FAILED",
